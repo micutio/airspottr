@@ -1,27 +1,26 @@
 [<img src="./assets/icon.png" width="100" />](./assets/icon.png)
 
-# airspottr - Plane Spotting In Your Terminal
+# airspottr — Plane Spotting In Your Terminal
 
-A command line tool which shows real-life aircraft in your surrounding
+A command line tool, which shows real-life aircraft in your surrounding
 and keeps track of rare aircraft types, airlines and countries of origin.
 
 ## Output
 
-- list of aircraft currently in the vicinity of a given geographical coordinate
-- fastest aircraft overall recorded
-- highest aircraft overall recorded
+- list of aircraft now in the vicinity of a given geographical coordinate
+- the fastest aircraft overall recorded
+- the highest aircraft overall recorded
 - list of aircraft types by rarity
-- list of airlines by rarity
+- list of airlines/operators by rarity
 - list of countries of origin by rarity
 
 ## TODO
 
-- [x] !High Priority! **separate history per location**
+- [ ] recording of rare orgin/destination airports
 - [ ] allow tracking individual aircraft
 - [ ] option to clear history
-- [ ] graphs for aircraft type count over time
-- [ ] collect additional information about unknown aircraft/types to try and identify later
-  - [ ] lat/lon position
+- [ ] determine need for individual rarity metrics for type, operator, country, airport
+- [x] !High Priority! **separate history per location**
 - [x] show total uptime in summaries
 - [x] show location in TUI and maybe ticker output
 - [x] TUI checkboxes to toggle notifications for type/operator/country individually
