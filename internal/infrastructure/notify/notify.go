@@ -54,9 +54,9 @@ func (n *BeeepNotifier) emitRarityWithToggles(
 		return
 	}
 
-	title, body, logLine := formatRareSighting(sighting, rarityFlag)
-	_, _ = fmt.Fprintln(n.out, logLine)
-	if err := beeep.Notify(title, body, assets.IconPNG); err != nil {
+	msg := formatRareSighting(sighting, rarityFlag)
+	_, _ = fmt.Fprintf(n.out, "%s\n%s\n", msg.header, msg.body)
+	if err := beeep.Notify(msg.header, msg.body, assets.IconPNG); err != nil {
 		_, _ = fmt.Fprintf(n.out, "warning: desktop notification failed: %v\n", err)
 	}
 }
@@ -75,48 +75,76 @@ func enabledRarityFlags(rarities obs.RarityFlag, toggles obs.RarityNotifyToggles
 	return flag
 }
 
+type notifyMsg struct {
+	header string
+	body   string
+}
+
+// formatRareSighting creates notification content from the given sighting
+// and rarity information.
 func formatRareSighting(
 	sighting obs.AircraftSighting,
 	rarityFlag obs.RarityFlag,
-) (string, string, string) {
-	posLine := fmt.Sprintf("%3.0f %s", sighting.Distance, sighting.Direction)
-	typeWithReg := fmt.Sprintf("%s (%s)", sighting.TypeDesc, sighting.Registration)
+) notifyMsg {
+	typeTag := sighting.TypeDesc
+	if sighting.TypeShort != "" {
+		typeTag = sighting.TypeShort
+	}
+	regAndCallsign := fmt.Sprintf("Reg %s, Callsign %s", sighting.LastFlightNo, sighting.Registration)
+	distAndDirection := fmt.Sprintf("%3.0f %s", sighting.Distance, sighting.Direction)
 
 	switch rarityFlag { //nolint:exhaustive // NoRarity is filtered before calling formatRareSighting.
 	case obs.RareType:
-		return "Rare Aircraft Type Spotted",
-			fmt.Sprintf("%s\n%s", typeWithReg, posLine),
-			fmt.Sprintf("found rare type %s", sighting.Info)
-	case obs.RareOperator:
-		return "Rare Operator Spotted",
-			fmt.Sprintf("%s flying %s\n%s", sighting.Operator, typeWithReg, posLine),
-			fmt.Sprintf("found rare operator: %s", sighting.Operator)
-	case obs.RareType | obs.RareOperator:
-		return "Rare Type & Operator Spotted",
-			fmt.Sprintf("%s operated by\n%s\n%s", typeWithReg, sighting.Operator, posLine),
-			fmt.Sprintf("found rare type and operator: %s run by %s", sighting.Info, sighting.Operator)
-	case obs.RareCountry:
-		return "Rare Aircraft Country Spotted",
-			fmt.Sprintf("%s-based %s\n%s", sighting.Country, typeWithReg, posLine),
-			fmt.Sprintf("found rare country: %s", sighting.Country)
-	case obs.RareType | obs.RareCountry:
-		return "Rare Type & Country Spotted",
-			fmt.Sprintf("%s registered in\n%s\n%s", typeWithReg, sighting.Country, posLine),
-			fmt.Sprintf("found rare type and country: %s -> %s", sighting.Info, sighting.Country)
-	case obs.RareOperator | obs.RareCountry:
-		return "Rare Operator & Country Spotted",
-			fmt.Sprintf("%s\nflying aircraft registered in\n%s\n%s", sighting.Operator, sighting.Country, posLine),
-			fmt.Sprintf("found rare operator and country: %s -> %s", sighting.Operator, sighting.Country)
-	case obs.RareType | obs.RareOperator | obs.RareCountry:
-		aType := sighting.TypeDesc
-		if sighting.TypeShort != "" {
-			aType = sighting.TypeShort
+		return notifyMsg{
+			header: fmt.Sprintf("Rare Type: %s", typeTag),
+			body:   fmt.Sprintf("%s\n%s", regAndCallsign, distAndDirection),
 		}
-		return "TRIFECTA Spotted!",
-			fmt.Sprintf("%s (%s),\nrun by %s,\nregistered in\n%s\n%s",
-				aType, sighting.Registration, sighting.Operator, sighting.Country, posLine),
-			fmt.Sprintf("found the TRIFECTA: %s -> %s -> %s",
-				sighting.Info, sighting.Operator, sighting.Country)
+	case obs.RareOperator:
+		return notifyMsg{
+			header: fmt.Sprintf("Rare Operator: %s", sighting.Operator),
+			body:   fmt.Sprintf("%s\n%s", regAndCallsign, distAndDirection),
+		}
+	case obs.RareCountry:
+		return notifyMsg{
+			header: fmt.Sprintf("Rare Country: %s", sighting.Country),
+			body:   fmt.Sprintf("%s\n%s", regAndCallsign, distAndDirection),
+		}
+	case obs.RareType | obs.RareOperator:
+		return notifyMsg{
+			header: fmt.Sprintf("Rare Type & Operator: %s", typeTag),
+			body: fmt.Sprintf(
+				"%s\n%s\n%s",
+				sighting.Operator,
+				regAndCallsign,
+				distAndDirection),
+		}
+	case obs.RareType | obs.RareCountry:
+		return notifyMsg{
+			header: fmt.Sprintf("Rare Type & Country: %s", typeTag),
+			body: fmt.Sprintf(
+				"%s\n%s\n%s",
+				sighting.Country,
+				regAndCallsign,
+				distAndDirection),
+		}
+	case obs.RareOperator | obs.RareCountry:
+		return notifyMsg{
+			header: fmt.Sprintf("Rare Country & Operator: %s", sighting.Country),
+			body: fmt.Sprintf(
+				"%s\n%s\n%s",
+				sighting.Operator,
+				regAndCallsign,
+				distAndDirection),
+		}
+	case obs.RareType | obs.RareOperator | obs.RareCountry:
+		return notifyMsg{
+			header: fmt.Sprintf("TRIFECTA: %s, %s", typeTag, sighting.Country),
+			body: fmt.Sprintf(
+				"%s\n%s\n%s",
+				sighting.Operator,
+				regAndCallsign,
+				distAndDirection),
+		}
 	default:
 		panic("unknown rare type")
 	}
