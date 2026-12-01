@@ -84,11 +84,6 @@ func RunWithDependencies(deps Dependencies) {
 
 // start begins the application's main event loop in a goroutine.
 func (app *TickerApp) start() {
-	// Set a timeout for the warmup period.
-	time.AfterFunc(adsb.DashboardWarmup, func() {
-		app.dashboard.FinishWarmupPeriod()
-	})
-
 	aircraftUpdateTicker := time.NewTicker(adsb.AircraftUpdateInterval)
 	summaryTicker := time.NewTicker(adsb.SummaryInterval)
 

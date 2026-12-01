@@ -140,7 +140,6 @@ func TestSaveAndLoadState(t *testing.T) {
 		t.Fatal(reqErr)
 	}
 
-	dashboard.IsWarmup = false
 	dashboard.SeenType["A"] = 1
 	dashboard.SeenOperator["OP"] = 2
 	dashboard.SeenCountry["US"] = 3

@@ -39,7 +39,6 @@ type PersistentState struct {
 }
 
 type DashboardState struct {
-	IsWarmup           bool                            `json:"is_warmup"`
 	Lat                float64                         `json:"lat"`
 	Lon                float64                         `json:"lon"`
 	Fastest            obs.AircraftSighting            `json:"fastest"`

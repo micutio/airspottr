@@ -33,7 +33,6 @@ type Dashboard struct {
 	classifier        obs.Classifier
 	notifier          NotificationService
 	flightRouteLookup func([]string) map[string]ref.FlightrouteRecord // flightroute cache
-	IsWarmup          bool
 	ErrOut            *slog.Logger
 }
 
@@ -54,7 +53,6 @@ func NewDashboard(lat, lon float64,
 		classifier:        classifier,
 		notifier:          nil,
 		flightRouteLookup: nil,
-		IsWarmup:          true,
 		ErrOut:            logger,
 	}
 
@@ -78,7 +76,7 @@ func (db *Dashboard) RefreshBatch(
 	toggles obs.RarityNotifyToggles,
 ) []obs.AircraftSighting {
 	db.ProcessAircraftRecords(records)
-	if !db.IsWarmup && db.notifier != nil {
+	if db.notifier != nil {
 		db.notifier.EmitRarityNotifications(db.currentSightings, toggles)
 	}
 	if db.flightRouteLookup != nil {
@@ -91,10 +89,6 @@ func (db *Dashboard) RefreshBatch(
 		}
 	}
 	return db.currentSightings
-}
-
-func (db *Dashboard) FinishWarmupPeriod() {
-	db.IsWarmup = false
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -175,7 +169,6 @@ func (db *Dashboard) SaveState(
 	db.State.EnsureInitialized()
 
 	dashboardState := DashboardState{
-		IsWarmup:           db.IsWarmup,
 		Lat:                db.Observer.Latitude,
 		Lon:                db.Observer.Longitude,
 		Fastest:            db.Fastest,
@@ -219,7 +212,6 @@ func (db *Dashboard) RestoreState(state *DashboardState) error {
 		Highest:          state.Highest,
 	}
 	db.State.EnsureInitialized()
-	db.IsWarmup = state.IsWarmup
 
 	return nil
 }

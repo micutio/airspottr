@@ -20,8 +20,6 @@ const (
 	AircraftUpdateInterval = 30 * time.Second
 	// SummaryInterval determines how often the summary is show.
 	SummaryInterval = 1 * time.Hour
-	// DashboardWarmup determines how long to 'warm up' before showing rarity reports.
-	DashboardWarmup = 1 * time.Hour
 
 	reqHostAircraft = "opendata.adsb.fi"
 	// UrlAdsbOne         = "https://api.adsb.one/v2/point/%.6f/%.6f/%d"

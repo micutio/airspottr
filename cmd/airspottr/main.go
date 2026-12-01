@@ -129,7 +129,6 @@ func buildTUIApp(appName string, options adsb.RequestOptions) (tuiapp.Dependenci
 		_ = errLogFile.Close()
 		return tuiapp.Dependencies{}, err
 	}
-	dashboard.FinishWarmupPeriod()
 
 	return tuiapp.Dependencies{
 		AppName:             appName,
