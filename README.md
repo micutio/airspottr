@@ -19,7 +19,10 @@ and keeps track of rare aircraft types, airlines and countries of origin.
 - [ ] recording of rare orgin/destination airports
 - [ ] allow tracking individual aircraft
 - [ ] option to clear history
-- [ ] determine need for individual rarity metrics for type, operator, country, airport
+- [ ] consider order of magnitude surprisal score (`log10(total/count)`)
+- [ ] consider individual rarity metrics for type, operator, country, airport
+- [ ] consider several tiers of rarity (e.g.: common, rare, epic, legendary)
+- [ ] express change of rarity over time
 - [x] !High Priority! **separate history per location**
 - [x] show total uptime in summaries
 - [x] show location in TUI and maybe ticker output
