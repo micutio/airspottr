@@ -46,5 +46,5 @@ func isRare(thisCount int, totalCount int) bool {
 //
 // SurprisalConstant should be pegged to one of these levels.
 func surprisal(thisCount int, totalCount int) bool {
-	return SurprisalConstant < math.Log10(float64(totalCount)/float64(thisCount))
+	return math.Log10(float64(totalCount)/float64(thisCount)) > SurprisalConstant
 }

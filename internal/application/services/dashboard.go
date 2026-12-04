@@ -150,28 +150,71 @@ func GetCallsignsRequiringRoutes(currentSightings []obs.AircraftSighting) []stri
 
 // AssignFlightRoutes assigns the given Flight routes to all flights matching the callsign.
 func (db *Dashboard) AssignFlightRoutes(flightRouteRecords map[string]ref.FlightrouteRecord) {
+	db.assignFlightRoutes(flightRouteRecords)
+}
+
+// AssignFlightRoutesAndNotify assigns flight routes and emits notifications for newly
+// discovered rare origin or destination airports according to toggles.
+func (db *Dashboard) AssignFlightRoutesAndNotify(
+	flightRouteRecords map[string]ref.FlightrouteRecord,
+	toggles obs.RarityNotifyToggles,
+) {
+	updatedSightings := db.assignFlightRoutes(flightRouteRecords)
+	if db.notifier == nil || len(updatedSightings) == 0 {
+		return
+	}
+	odToggles := obs.RarityNotifyToggles{
+		Type:        false,
+		Operator:    false,
+		Country:     false,
+		Origin:      toggles.Origin,
+		Destination: toggles.Destination,
+	}
+	db.notifier.EmitRarityNotifications(updatedSightings, odToggles)
+}
+
+func (db *Dashboard) assignFlightRoutes(
+	flightRouteRecords map[string]ref.FlightrouteRecord,
+) []obs.AircraftSighting {
 	emptyFlightroute := ref.FlightrouteRecord{} //nolint:exhaustruct_v5 // zero-value check
+	var updatedSightings []obs.AircraftSighting
 	for idx := range db.currentSightings {
 		sighting := &db.currentSightings[idx]
 		if sighting.LastFlightNo == obs.FlightUnknown || sighting.Flightroute != emptyFlightroute {
 			continue
 		}
 
-		if flightroute, ok := flightRouteRecords[sighting.LastFlightNo]; ok {
-			obs.EvaluateFlightroute(&db.State, flightroute, sighting)
-			sighting.Flightroute = flightroute
+		flightroute, ok := flightRouteRecords[sighting.LastFlightNo]
+		if !ok || flightroute == emptyFlightroute {
+			continue
 		}
-	}
 
-	for callsign, flightroute := range flightRouteRecords {
-		for hex, sighting := range db.Sightings {
-			if sighting.LastFlightNo == callsign && sighting.Flightroute != flightroute {
-				obs.EvaluateFlightroute(&db.State, flightroute, &sighting)
-				sighting.Flightroute = flightroute
-				db.Sightings[hex] = sighting
+		obs.EvaluateFlightroute(&db.State, flightroute, sighting)
+		sighting.Flightroute = flightroute
+		if hex := sighting.LastRecord.Hex; hex != "" {
+			if _, exists := db.Sightings[hex]; exists {
+				db.Sightings[hex] = *sighting
 			}
 		}
+		updatedSightings = append(updatedSightings, *sighting)
 	}
+
+	for hex, sighting := range db.Sightings {
+		if sighting.LastFlightNo == obs.FlightUnknown || sighting.Flightroute != emptyFlightroute {
+			continue
+		}
+
+		flightroute, ok := flightRouteRecords[sighting.LastFlightNo]
+		if !ok || flightroute == emptyFlightroute {
+			continue
+		}
+
+		obs.EvaluateFlightroute(&db.State, flightroute, &sighting)
+		sighting.Flightroute = flightroute
+		db.Sightings[hex] = sighting
+		updatedSightings = append(updatedSightings, sighting)
+	}
+	return updatedSightings
 }
 
 func (db *Dashboard) SaveState(

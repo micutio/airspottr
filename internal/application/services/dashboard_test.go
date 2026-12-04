@@ -94,3 +94,129 @@ func TestRefreshBatchAssignsFlightRoutesByCallsign(t *testing.T) {
 		t.Fatalf("expected route preserved on second pass, got %#v", current[0].Flightroute)
 	}
 }
+
+type mockNotifier struct {
+	calls []struct {
+		sightings []obs.AircraftSighting
+		toggles   obs.RarityNotifyToggles
+	}
+}
+
+func (m *mockNotifier) EmitRarityNotifications(
+	sightings []obs.AircraftSighting,
+	toggles obs.RarityNotifyToggles,
+) {
+	m.calls = append(m.calls, struct {
+		sightings []obs.AircraftSighting
+		toggles   obs.RarityNotifyToggles
+	}{sightings: sightings, toggles: toggles})
+}
+
+func (m *mockNotifier) DefaultRarityNotifyToggles() obs.RarityNotifyToggles {
+	return obs.RarityNotifyToggles{Type: true, Operator: true, Country: true, Origin: true, Destination: true}
+}
+
+func TestAssignFlightRoutesAndNotifyOnlyForwardsODToggles(t *testing.T) {
+	t.Parallel()
+
+	notifier := &mockNotifier{}
+	dashboard := NewDashboard(53.55, 9.99, nil, io.Discard)
+	dashboard.ConfigureRefresh(notifier, nil)
+
+	records := []obs.AircraftRecord{{Hex: "abc123", Flight: "BAW123", Lat: 53.6, Lon: 10.0}}
+	dashboard.RefreshBatch(records, obs.RarityNotifyToggles{Type: true, Origin: true, Destination: false})
+	notifier.calls = nil
+
+	route := *ref.GetDefaultFlightrouteRecord()
+	route.Callsign = "BAW123"
+	route.Origin.Airport = "Rare Airport"
+	route.Destination.Airport = "Common Airport"
+
+	dashboard.AssignFlightRoutesAndNotify(
+		map[string]ref.FlightrouteRecord{"BAW123": route},
+		obs.RarityNotifyToggles{Type: true, Operator: true, Country: true, Origin: true, Destination: false},
+	)
+
+	if len(notifier.calls) != 1 {
+		t.Fatalf("expected 1 notification call, got %d", len(notifier.calls))
+	}
+	gotToggles := notifier.calls[0].toggles
+	if gotToggles.Type || gotToggles.Operator || gotToggles.Country {
+		t.Fatalf("expected Type/Operator/Country toggles cleared for route notification, got %+v", gotToggles)
+	}
+	if !gotToggles.Origin || gotToggles.Destination {
+		t.Fatalf("expected Origin=true, Destination=false, got %+v", gotToggles)
+	}
+}
+
+func TestAssignFlightRoutesCountsEachAirportOnce(t *testing.T) {
+	t.Parallel()
+
+	dashboard := NewDashboard(53.55, 9.99, nil, io.Discard)
+	records := []obs.AircraftRecord{{Hex: "abc123", Flight: "BAW123", Lat: 53.6, Lon: 10.0}}
+	dashboard.RefreshBatch(records, obs.RarityNotifyToggles{})
+
+	route := *ref.GetDefaultFlightrouteRecord()
+	route.Callsign = "BAW123"
+	route.Origin.Airport = "London Heathrow Airport"
+	route.Destination.Airport = "John F Kennedy International Airport"
+
+	routes := map[string]ref.FlightrouteRecord{"BAW123": route}
+	dashboard.AssignFlightRoutes(routes)
+
+	if got := dashboard.SeenOrigin[route.Origin.Airport]; got != 1 {
+		t.Fatalf("SeenOrigin = %d, want 1", got)
+	}
+	if got := dashboard.SightedOrigins; got != 1 {
+		t.Fatalf("SightedOrigins = %d, want 1", got)
+	}
+	if got := dashboard.SeenDestination[route.Destination.Airport]; got != 1 {
+		t.Fatalf("SeenDestination = %d, want 1", got)
+	}
+	if got := dashboard.SightedDestinations; got != 1 {
+		t.Fatalf("SightedDestinations = %d, want 1", got)
+	}
+
+	// Re-assigning the same route (e.g. cached replay) must not double-count.
+	dashboard.AssignFlightRoutes(routes)
+	if got := dashboard.SeenOrigin[route.Origin.Airport]; got != 1 {
+		t.Fatalf("SeenOrigin after replay = %d, want 1", got)
+	}
+	if got := dashboard.SeenDestination[route.Destination.Airport]; got != 1 {
+		t.Fatalf("SeenDestination after replay = %d, want 1", got)
+	}
+}
+
+func TestAssignFlightRoutesAndNotifyAfterAircraftLeavesCurrentBatch(t *testing.T) {
+	t.Parallel()
+
+	notifier := &mockNotifier{}
+	dashboard := NewDashboard(53.55, 9.99, nil, io.Discard)
+	dashboard.ConfigureRefresh(notifier, nil)
+
+	// Poll 1: aircraft is present, route lookup pending.
+	dashboard.RefreshBatch(
+		[]obs.AircraftRecord{{Hex: "abc123", Flight: "BAW123", Lat: 53.6, Lon: 10.0}},
+		obs.RarityNotifyToggles{Origin: true, Destination: true},
+	)
+	// Poll 2: aircraft left currentSightings before route lookup completed.
+	dashboard.RefreshBatch(nil, obs.RarityNotifyToggles{Origin: true, Destination: true})
+	notifier.calls = nil
+
+	route := *ref.GetDefaultFlightrouteRecord()
+	route.Callsign = "BAW123"
+	route.Origin.Airport = "London Heathrow Airport"
+	route.Destination.Airport = "John F Kennedy International Airport"
+
+	dashboard.AssignFlightRoutesAndNotify(
+		map[string]ref.FlightrouteRecord{"BAW123": route},
+		obs.RarityNotifyToggles{Origin: true, Destination: true},
+	)
+
+	if got := dashboard.SeenOrigin[route.Origin.Airport]; got != 1 {
+		t.Fatalf("SeenOrigin = %d, want 1", got)
+	}
+	if len(notifier.calls) != 1 || len(notifier.calls[0].sightings) != 1 {
+		t.Fatalf("expected 1 sighting notified from Sightings fallback, got %+v", notifier.calls)
+	}
+}

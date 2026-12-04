@@ -10,12 +10,15 @@ import (
 	ref "github.com/micutio/airspottr/internal/domain/reference"
 )
 
-// Rarity table column order on the global-stats row: Type | Operator | Country.
+// Rarity table order on the global-stats view:
+// top row: Type | Operator | Country; bottom row: Origin | Destination.
 const (
 	rarityByType = iota
 	rarityByOperator
 	rarityByCountry
-	rarityTableCount = 3
+	rarityByOrigin
+	rarityByDestination
+	rarityTableCount = 5
 )
 
 const (
@@ -182,7 +185,7 @@ func newRarityTable(tableStyle table.Styles, valueColumnTitle string) sortableTa
 	return newSortableTable(tableStyle, specs, 0)
 }
 
-// tuiTables groups the aircraft table and the three rarity tables.
+// tuiTables groups the aircraft table and the five rarity tables.
 type tuiTables struct {
 	aircraft sortableTable
 	rarities [rarityTableCount]sortableTable
@@ -195,31 +198,50 @@ func newTuiTables(tableStyle table.Styles) tuiTables {
 			newRarityTable(tableStyle, "Type"),
 			newRarityTable(tableStyle, "Operator"),
 			newRarityTable(tableStyle, "Country"),
+			newRarityTable(tableStyle, "Origin"),
+			newRarityTable(tableStyle, "Destination"),
 		},
 	}
 }
 
-func (t *tuiTables) setAllHeights(height int) {
-	t.aircraft.SetHeight(height)
-	for i := range t.rarities {
-		t.rarities[i].SetHeight(height)
+func (t *tuiTables) setTableHeights(bodyHeight int) {
+	t.aircraft.SetHeight(bodyHeight)
+
+	// globalStats renders two stacked rows of bordered tables (2 extra border lines for the second row).
+	const secondRowBorderHeight = 2
+	const rarityRowCount = 2
+	totalRarityInner := max(rarityRowCount, bodyHeight-secondRowBorderHeight)
+	topHeight := totalRarityInner / rarityRowCount
+	bottomHeight := totalRarityInner - topHeight
+	for i := rarityByType; i <= rarityByCountry; i++ {
+		t.rarities[i].SetHeight(topHeight)
+	}
+	for i := rarityByOrigin; i < rarityTableCount; i++ {
+		t.rarities[i].SetHeight(bottomHeight)
 	}
 }
 
-// resizeForTerminal applies widths for main view (aircraft full width) and global stats (thirds).
+// resizeForTerminal applies widths for main view (aircraft full width) and global stats (two-row grid).
 //
 //nolint:mnd // Allow magic numbers here.
 func (t *tuiTables) resizeForTerminal(terminalWidth int) {
 	const borderWidth = 2 // left + right rounded border characters
 	t.aircraft.resize(max(0, terminalWidth-borderWidth))
 
-	panelWidth := terminalWidth / rarityTableCount
-	innerWidth := max(0, panelWidth-borderWidth)
-	for i := range rarityByCountry {
-		t.rarities[i].resize(innerWidth)
+	const topRowCount = 3
+	topPanelWidth := terminalWidth / topRowCount
+	topInnerWidth := max(0, topPanelWidth-borderWidth)
+	for i := rarityByType; i < rarityByCountry; i++ {
+		t.rarities[i].resize(topInnerWidth)
 	}
-	lastPanelWidth := terminalWidth - 2*panelWidth
-	t.rarities[rarityByCountry].resize(max(0, lastPanelWidth-borderWidth))
+	lastTopPanelWidth := terminalWidth - 2*topPanelWidth
+	t.rarities[rarityByCountry].resize(max(0, lastTopPanelWidth-borderWidth))
+
+	const bottomRowCount = 2
+	bottomPanelWidth := terminalWidth / bottomRowCount
+	t.rarities[rarityByOrigin].resize(max(0, bottomPanelWidth-borderWidth))
+	lastBottomPanelWidth := terminalWidth - bottomPanelWidth
+	t.rarities[rarityByDestination].resize(max(0, lastBottomPanelWidth-borderWidth))
 }
 
 func aircraftToRow(sighting obs.AircraftSighting, route ref.FlightrouteRecord) table.Row {

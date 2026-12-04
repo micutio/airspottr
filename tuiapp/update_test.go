@@ -36,22 +36,56 @@ func TestNavigateNotifyStripWrapsAround(t *testing.T) {
 		inputFocus:     focusNotifyStrip,
 		notifyStripIdx: 0,
 	}
-	// Moving left from index 0 should wrap to index 2, not become -1.
+	// Moving left from index 0 should wrap to the last item (notifyDestination), not become -1.
 	testModel.navigateNotifyStrip("left")
-	if testModel.notifyStripIdx != notifyCountry {
-		t.Fatalf("notifyStripIdx after left wrap = %d, want %d", testModel.notifyStripIdx, notifyCountry)
+	if testModel.notifyStripIdx != notifyDestination {
+		t.Fatalf("notifyStripIdx after left wrap = %d, want %d", testModel.notifyStripIdx, notifyDestination)
 	}
 
 	// Spacebar toggles the selected notify flag.
 	testModel.navigateNotifyStrip(" ")
-	if !testModel.notifyOnCountry {
-		t.Fatal("expected notifyOnCountry to be toggled true")
+	if !testModel.notifyOnDestination {
+		t.Fatal("expected notifyOnDestination to be toggled true")
 	}
 
-	// Moving right from index 2 should wrap back to index 0.
+	// Moving left again selects notifyOrigin and toggles it.
+	testModel.navigateNotifyStrip("left")
+	if testModel.notifyStripIdx != notifyOrigin {
+		t.Fatalf("notifyStripIdx after second left = %d, want %d", testModel.notifyStripIdx, notifyOrigin)
+	}
+	testModel.navigateNotifyStrip(" ")
+	if !testModel.notifyOnOrigin {
+		t.Fatal("expected notifyOnOrigin to be toggled true")
+	}
+
+	// Moving right twice from notifyOrigin wraps back to index 0 (notifyType).
+	testModel.navigateNotifyStrip("right")
 	testModel.navigateNotifyStrip("right")
 	if testModel.notifyStripIdx != notifyType {
 		t.Fatalf("notifyStripIdx after right wrap = %d, want %d", testModel.notifyStripIdx, notifyType)
+	}
+}
+
+func TestHandleKeyOriginDestinationNotifyToggles(t *testing.T) {
+	t.Parallel()
+
+	theme := getDefaultTheme()
+	style := initTableStyle(theme)
+	testModel := model{
+		tableStyle: style,
+		theme:      theme,
+		tables:     newTuiTables(style),
+		inputFocus: focusTable,
+	}
+
+	testModel.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'O'}})
+	if !testModel.notifyOnOrigin {
+		t.Fatal("expected 'O' hotkey to toggle notifyOnOrigin true")
+	}
+
+	testModel.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'D'}})
+	if !testModel.notifyOnDestination {
+		t.Fatal("expected 'D' hotkey to toggle notifyOnDestination true")
 	}
 }
 
@@ -78,7 +112,9 @@ func TestUpdateFetchesFlightRoutesAsynchronously(t *testing.T) {
 	route := *ref.GetDefaultFlightrouteRecord()
 	route.Callsign = "BAW123"
 	route.Origin.IataCode = "LHR"
+	route.Origin.Airport = "London Heathrow Airport"
 	route.Destination.IataCode = "JFK"
+	route.Destination.Airport = "John F Kennedy International Airport"
 
 	theme := getDefaultTheme()
 	style := initTableStyle(theme)
@@ -109,5 +145,14 @@ func TestUpdateFetchesFlightRoutesAsynchronously(t *testing.T) {
 	sightings := testModel.dashboard.GetCurrentSightings()
 	if len(sightings) != 1 || sightings[0].Flightroute.Origin.IataCode != "LHR" {
 		t.Fatalf("expected route LHR->JFK assigned after FlightRoutesResponseMsg, got %+v", sightings)
+	}
+
+	originRows := testModel.tables.rarities[rarityByOrigin].table.Rows()
+	if len(originRows) != 1 || originRows[0][1] != "London Heathrow Airport" {
+		t.Fatalf("expected Origin rarity table populated, got %+v", originRows)
+	}
+	destRows := testModel.tables.rarities[rarityByDestination].table.Rows()
+	if len(destRows) != 1 || destRows[0][1] != "John F Kennedy International Airport" {
+		t.Fatalf("expected Destination rarity table populated, got %+v", destRows)
 	}
 }

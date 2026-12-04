@@ -23,7 +23,18 @@ func (m *model) View() string {
 		for i := range m.tables.rarities {
 			parts[i] = m.viewBorderedTable(&m.tables.rarities[i])
 		}
-		tableContent = lipgloss.JoinHorizontal(lipgloss.Top, parts[0], parts[1], parts[2])
+		topRow := lipgloss.JoinHorizontal(
+			lipgloss.Top,
+			parts[rarityByType],
+			parts[rarityByOperator],
+			parts[rarityByCountry],
+		)
+		bottomRow := lipgloss.JoinHorizontal(
+			lipgloss.Top,
+			parts[rarityByOrigin],
+			parts[rarityByDestination],
+		)
+		tableContent = lipgloss.JoinVertical(lipgloss.Left, topRow, bottomRow)
 	}
 
 	var bottomLine string
@@ -96,7 +107,7 @@ func (m *model) viewLeftPanel() string {
 	return leftPanel
 }
 
-// viewNotifyListContent is the third header column: Notify list (Type / Op / Country).
+// viewNotifyListContent is the third header column: Notify list (Type / Operator / Country / Origin / Destination).
 func (m *model) viewNotifyListContent() string {
 	check := func(on bool) string {
 		if on {
@@ -112,9 +123,11 @@ func (m *model) viewNotifyListContent() string {
 		on    bool
 		idx   int
 	}{
-		{"Type", m.notifyOnType, 0},
-		{"Operator", m.notifyOnOp, 1},
-		{"Country", m.notifyOnCountry, 2},
+		{"Type", m.notifyOnType, notifyType},
+		{"Operator", m.notifyOnOp, notifyOperator},
+		{"Country", m.notifyOnCountry, notifyCountry},
+		{"Origin", m.notifyOnOrigin, notifyOrigin},
+		{"Destination", m.notifyOnDestination, notifyDestination},
 	}
 	for _, it := range items {
 		text := fmt.Sprintf("%s %s", check(it.on), it.label)
@@ -178,7 +191,7 @@ func (m *model) viewMainPageHotkeys() string {
 	hints := strings.Join([]string{
 		key("Space ") + "switch to rarity view",
 		key("Tab ") + "notify",
-		key("t") + "/" + key("o") + "/" + key("c") + " notify toggles",
+		key("t") + "/" + key("o") + "/" + key("c") + "/" + key("O") + "/" + key("D") + " notify toggles",
 		key("[ ]") + "/" + key("r") + "/" + key("1") + "-" + key("8 ") + " sort table",
 	}, " · ")
 	return m.baseStyle.
@@ -191,7 +204,7 @@ func (m *model) viewRarityPageHotkeys() string {
 	hints := strings.Join([]string{
 		key("Space ") + "switch to observation",
 		key("Tab ") + "notify",
-		key("t") + "/" + key("o") + "/" + key("c") + " notify toggles",
+		key("t") + "/" + key("o") + "/" + key("c") + "/" + key("O") + "/" + key("D") + " notify toggles",
 		key("[ ]") + "/" + key("r") + "/" + key("1") + "-" + key("2 ") + " sort table",
 	}, " · ")
 	return m.baseStyle.

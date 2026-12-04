@@ -6,7 +6,9 @@ const (
 	notifyType = iota
 	notifyOperator
 	notifyCountry
-	notifyStripCount = 3
+	notifyOrigin
+	notifyDestination
+	notifyStripCount = 5
 )
 
 // handleKey processes keyboard input for the TUI.
@@ -34,6 +36,12 @@ func (m *model) handleKey(msg tea.KeyMsg) tea.Cmd {
 		return nil
 	case "c":
 		m.notifyOnCountry = !m.notifyOnCountry
+		return nil
+	case "O":
+		m.notifyOnOrigin = !m.notifyOnOrigin
+		return nil
+	case "D":
+		m.notifyOnDestination = !m.notifyOnDestination
 		return nil
 	case "esc":
 		if isFocused {
@@ -109,6 +117,10 @@ func (m *model) navigateNotifyStrip(key string) {
 			m.notifyOnOp = !m.notifyOnOp
 		case notifyCountry:
 			m.notifyOnCountry = !m.notifyOnCountry
+		case notifyOrigin:
+			m.notifyOnOrigin = !m.notifyOnOrigin
+		case notifyDestination:
+			m.notifyOnDestination = !m.notifyOnDestination
 		}
 	}
 }

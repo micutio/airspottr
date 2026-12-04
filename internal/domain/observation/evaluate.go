@@ -93,18 +93,20 @@ func EvaluateFlightroute(
 	flightroute ref.FlightrouteRecord,
 	sighting *AircraftSighting,
 ) {
-	origin := flightroute.Origin.Airport
-	dest := flightroute.Destination.Airport
-	originCountNew := state.RecordOrigin(origin)
-	destinationCountNew := state.RecordDestination(dest)
 	odRarity := NoRarity
 
-	if isRare(originCountNew, state.SightedOrigins) {
-		odRarity |= RareOrigin
+	if origin := flightroute.Origin.Airport; origin != "" && origin != ref.NotAvailable {
+		originCountNew := state.RecordOrigin(origin)
+		if isRare(originCountNew, state.SightedOrigins) {
+			odRarity |= RareOrigin
+		}
 	}
 
-	if isRare(destinationCountNew, state.SightedDestinations) {
-		odRarity |= RareDestination
+	if dest := flightroute.Destination.Airport; dest != "" && dest != ref.NotAvailable {
+		destinationCountNew := state.RecordDestination(dest)
+		if isRare(destinationCountNew, state.SightedDestinations) {
+			odRarity |= RareDestination
+		}
 	}
 
 	sighting.Rarities |= odRarity

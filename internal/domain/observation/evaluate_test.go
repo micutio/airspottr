@@ -298,3 +298,42 @@ func TestEvaluateBatchCountryOperatorThenHexThenRegistration(t *testing.T) {
 		}
 	})
 }
+
+func TestEvaluateFlightrouteSkipsUnavailableAndFlagsRare(t *testing.T) {
+	t.Parallel()
+
+	state := emptyState()
+	sighting := NewSighting(state.Observer.Latitude, state.Observer.Longitude, baseRecord(), time.Now())
+
+	// Default route with "N/A" origin/destination must not be recorded.
+	EvaluateFlightroute(&state, *ref.GetDefaultFlightrouteRecord(), &sighting)
+	if state.SightedOrigins != 0 || state.SightedDestinations != 0 {
+		t.Fatalf(
+			"expected N/A airports skipped, got origins=%d dests=%d",
+			state.SightedOrigins,
+			state.SightedDestinations,
+		)
+	}
+
+	// Empty airport names must not be recorded either.
+	EvaluateFlightroute(&state, ref.FlightrouteRecord{}, &sighting)
+	if len(state.SeenOrigin) != 0 || len(state.SeenDestination) != 0 {
+		t.Fatalf("expected empty airports skipped, got %v / %v", state.SeenOrigin, state.SeenDestination)
+	}
+
+	// Seed enough total observations to cross SurprisalConstant (log10(1001/1) > 3.0).
+	state.SightedOrigins = 1000
+	state.SightedDestinations = 1000
+	route := *ref.GetDefaultFlightrouteRecord()
+	route.Origin.Airport = "London Heathrow Airport"
+	route.Destination.Airport = "John F Kennedy International Airport"
+
+	EvaluateFlightroute(&state, route, &sighting)
+	if state.SeenOrigin[route.Origin.Airport] != 1 || state.SightedOrigins != 1001 {
+		t.Fatalf("expected origin recorded once, count=%d total=%d",
+			state.SeenOrigin[route.Origin.Airport], state.SightedOrigins)
+	}
+	if sighting.Rarities&(RareOrigin|RareDestination) != (RareOrigin | RareDestination) {
+		t.Fatalf("expected RareOrigin|RareDestination flags, got %b", sighting.Rarities)
+	}
+}

@@ -70,14 +70,20 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) { //nolint:ireturn // t
 	return m, nil
 }
 
+func (m *model) rarityNotifyToggles() obs.RarityNotifyToggles {
+	return obs.RarityNotifyToggles{
+		Type:        m.notifyOnType,
+		Operator:    m.notifyOnOp,
+		Country:     m.notifyOnCountry,
+		Origin:      m.notifyOnOrigin,
+		Destination: m.notifyOnDestination,
+	}
+}
+
 func (m *model) processAircraftResponse(msg AircraftResponseMsg) tea.Cmd {
 	m.lastUpdate = time.Now()
 	aircraftRecords := []obs.AircraftRecord(msg)
-	currentSightings := m.dashboard.RefreshBatch(aircraftRecords, obs.RarityNotifyToggles{
-		Type:     m.notifyOnType,
-		Operator: m.notifyOnOp,
-		Country:  m.notifyOnCountry,
-	})
+	currentSightings := m.dashboard.RefreshBatch(aircraftRecords, m.rarityNotifyToggles())
 	m.updateAllTables()
 
 	missingCallsigns := srv.GetCallsignsRequiringRoutes(currentSightings)
@@ -85,6 +91,6 @@ func (m *model) processAircraftResponse(msg AircraftResponseMsg) tea.Cmd {
 }
 
 func (m *model) processFlightRouteResponse(msg FlightRoutesResponseMsg) {
-	m.dashboard.AssignFlightRoutes(msg)
+	m.dashboard.AssignFlightRoutesAndNotify(msg, m.rarityNotifyToggles())
 	m.updateAllTables()
 }

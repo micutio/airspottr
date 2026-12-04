@@ -46,3 +46,29 @@ func TestSortableTableResizeAndSortHeaders(t *testing.T) {
 		t.Fatalf("unexpected titles after cycle + toggle: %+v", cols)
 	}
 }
+
+func TestTuiTablesResizeTwoRowRarityGrid(t *testing.T) {
+	t.Parallel()
+
+	tables := newTuiTables(table.DefaultStyles())
+	tables.resizeForTerminal(121)
+
+	// Top row (Type, Operator, Country): 121/3 = 40, last panel = 41 -> inner widths 38, 38, 39.
+	if got := tables.rarities[rarityByType].width; got != 38 {
+		t.Fatalf("rarityByType width = %d, want 38", got)
+	}
+	if got := tables.rarities[rarityByOperator].width; got != 38 {
+		t.Fatalf("rarityByOperator width = %d, want 38", got)
+	}
+	if got := tables.rarities[rarityByCountry].width; got != 39 {
+		t.Fatalf("rarityByCountry width = %d, want 39", got)
+	}
+
+	// Bottom row (Origin, Destination): 121/2 = 60, last panel = 61 -> inner widths 58, 59.
+	if got := tables.rarities[rarityByOrigin].width; got != 58 {
+		t.Fatalf("rarityByOrigin width = %d, want 58", got)
+	}
+	if got := tables.rarities[rarityByDestination].width; got != 59 {
+		t.Fatalf("rarityByDestination width = %d, want 59", got)
+	}
+}

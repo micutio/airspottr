@@ -182,24 +182,28 @@ func getRareTocMessage(sighting obs.AircraftSighting, tocRarities obs.RarityFlag
 }
 
 func getRareOdMessage(sighting obs.AircraftSighting, odRarities obs.RarityFlag) *notifyMsg {
+	regAndCallsign := fmt.Sprintf("Reg %s, Callsign %s", sighting.LastFlightNo, sighting.Registration)
+	distAndDirection := fmt.Sprintf("%3.0f %s", sighting.Distance, sighting.Direction)
 	switch odRarities { //nolint:exhaustive // NoRarity is filtered before calling formatRareSighting.
 	case obs.RareOrigin:
 		return &notifyMsg{
-			header: "Rare Origin: %s",
-			body:   sighting.Flightroute.Origin.Airport,
+			header: fmt.Sprintf("Rare Origin: %s", sighting.Flightroute.Origin.Airport),
+			body:   fmt.Sprintf("%s\n%s", regAndCallsign, distAndDirection),
 		}
 	case obs.RareDestination:
 		return &notifyMsg{
-			header: "Rare Destination: %s",
-			body:   sighting.Flightroute.Destination.Airport,
+			header: fmt.Sprintf("Rare Destination: %s", sighting.Flightroute.Destination.Airport),
+			body:   fmt.Sprintf("%s\n%s", regAndCallsign, distAndDirection),
 		}
 	case obs.RareOrigin | obs.RareDestination:
 		return &notifyMsg{
 			header: "Rare Origin and Destination",
 			body: fmt.Sprintf(
-				"%s\n%s",
+				"%s -> %s\n%s\n%s",
 				sighting.Flightroute.Origin.Airport,
 				sighting.Flightroute.Destination.Airport,
+				regAndCallsign,
+				distAndDirection,
 			),
 		}
 	default:

@@ -29,7 +29,7 @@ const (
 
 // Vertical space reserved above and below tables.
 const (
-	layoutHeaderReservedRows = 8
+	layoutHeaderReservedRows = 10
 	layoutFooterRows         = 1
 )
 
@@ -54,11 +54,13 @@ type model struct {
 	dashboard       *srv.Dashboard
 	options         adsb.RequestOptions
 
-	inputFocus      inputFocus
-	notifyStripIdx  int // 0=type, 1=operator, 2=country when focusNotifyStrip
-	notifyOnType    bool
-	notifyOnOp      bool
-	notifyOnCountry bool
+	inputFocus          inputFocus
+	notifyStripIdx      int // 0=type, 1=operator, 2=country, 3=origin, 4=destination when focusNotifyStrip
+	notifyOnType        bool
+	notifyOnOp          bool
+	notifyOnCountry     bool
+	notifyOnOrigin      bool
+	notifyOnDestination bool
 }
 
 // activeTable is the table that receives focus and keyboard navigation for the current view.
@@ -99,7 +101,8 @@ func (m *model) FocusSelectedTable() {
 }
 
 func (m *model) resizeTables() {
-	m.tables.setAllHeights(m.height - layoutHeaderReservedRows - layoutFooterRows)
+	bodyHeight := max(1, m.height-layoutHeaderReservedRows-layoutFooterRows)
+	m.tables.setTableHeights(bodyHeight)
 	m.tables.resizeForTerminal(m.width)
 }
 
@@ -117,6 +120,8 @@ func (m *model) updateAllTables() {
 		m.dashboard.SeenType,
 		m.dashboard.SeenOperator,
 		m.dashboard.SeenCountry,
+		m.dashboard.SeenOrigin,
+		m.dashboard.SeenDestination,
 	}
 	for idx := range m.tables.rarities {
 		rTbl := &m.tables.rarities[idx]
