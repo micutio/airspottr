@@ -26,7 +26,13 @@ func NewBeeepNotifier(appName string, consoleOut io.Writer) *BeeepNotifier {
 }
 
 func DefaultRarityNotifyToggles() obs.RarityNotifyToggles {
-	return obs.RarityNotifyToggles{Type: true, Operator: true, Country: true}
+	return obs.RarityNotifyToggles{
+		Type:        true,
+		Operator:    true,
+		Country:     true,
+		Origin:      true,
+		Destination: true,
+	}
 }
 
 func (n *BeeepNotifier) EmitRarityNotifications(
@@ -54,10 +60,12 @@ func (n *BeeepNotifier) emitRarityWithToggles(
 		return
 	}
 
-	msg := formatRareSighting(sighting, rarityFlag)
-	_, _ = fmt.Fprintf(n.out, "%s\n%s\n", msg.header, msg.body)
-	if err := beeep.Notify(msg.header, msg.body, assets.IconPNG); err != nil {
-		_, _ = fmt.Fprintf(n.out, "warning: desktop notification failed: %v\n", err)
+	messages := formatRareSighting(sighting, rarityFlag)
+	for _, msg := range messages {
+		_, _ = fmt.Fprintf(n.out, "%s\n%s\n", msg.header, msg.body)
+		if err := beeep.Notify(msg.header, msg.body, assets.IconPNG); err != nil {
+			_, _ = fmt.Fprintf(n.out, "warning: desktop notification failed: %v\n", err)
+		}
 	}
 }
 
@@ -72,6 +80,12 @@ func enabledRarityFlags(rarities obs.RarityFlag, toggles obs.RarityNotifyToggles
 	if toggles.Country && rarities&obs.RareCountry != 0 {
 		flag |= obs.RareCountry
 	}
+	if toggles.Origin && rarities&obs.RareOrigin != 0 {
+		flag |= obs.RareOrigin
+	}
+	if toggles.Destination && rarities&obs.RareDestination != 0 {
+		flag |= obs.RareDestination
+	}
 	return flag
 }
 
@@ -85,32 +99,49 @@ type notifyMsg struct {
 func formatRareSighting(
 	sighting obs.AircraftSighting,
 	rarityFlag obs.RarityFlag,
-) notifyMsg {
+) []notifyMsg {
+	var messages []notifyMsg
+
+	// Check for type, operator and country.
+	tocRarities := rarityFlag & obs.TocRarityMask
+	tocMessage := getRareTocMessage(sighting, tocRarities)
+	if tocMessage != nil {
+		messages = append(messages, *tocMessage)
+	}
+	odRarities := rarityFlag & obs.OdRarityMask
+	odMessage := getRareOdMessage(sighting, odRarities)
+	if odMessage != nil {
+		messages = append(messages, *odMessage)
+	}
+
+	return messages
+}
+
+func getRareTocMessage(sighting obs.AircraftSighting, tocRarities obs.RarityFlag) *notifyMsg {
 	typeTag := sighting.TypeDesc
 	if sighting.TypeShort != "" {
 		typeTag = sighting.TypeShort
 	}
 	regAndCallsign := fmt.Sprintf("Reg %s, Callsign %s", sighting.LastFlightNo, sighting.Registration)
 	distAndDirection := fmt.Sprintf("%3.0f %s", sighting.Distance, sighting.Direction)
-
-	switch rarityFlag { //nolint:exhaustive // NoRarity is filtered before calling formatRareSighting.
+	switch tocRarities { //nolint:exhaustive // NoRarity is filtered before calling formatRareSighting.
 	case obs.RareType:
-		return notifyMsg{
+		return &notifyMsg{
 			header: fmt.Sprintf("Rare Type: %s", typeTag),
 			body:   fmt.Sprintf("%s\n%s", regAndCallsign, distAndDirection),
 		}
 	case obs.RareOperator:
-		return notifyMsg{
+		return &notifyMsg{
 			header: fmt.Sprintf("Rare Operator: %s", sighting.Operator),
 			body:   fmt.Sprintf("%s\n%s", regAndCallsign, distAndDirection),
 		}
 	case obs.RareCountry:
-		return notifyMsg{
+		return &notifyMsg{
 			header: fmt.Sprintf("Rare Country: %s", sighting.Country),
 			body:   fmt.Sprintf("%s\n%s", regAndCallsign, distAndDirection),
 		}
 	case obs.RareType | obs.RareOperator:
-		return notifyMsg{
+		return &notifyMsg{
 			header: fmt.Sprintf("Rare Type & Operator: %s", typeTag),
 			body: fmt.Sprintf(
 				"%s\n%s\n%s",
@@ -119,7 +150,7 @@ func formatRareSighting(
 				distAndDirection),
 		}
 	case obs.RareType | obs.RareCountry:
-		return notifyMsg{
+		return &notifyMsg{
 			header: fmt.Sprintf("Rare Type & Country: %s", typeTag),
 			body: fmt.Sprintf(
 				"%s\n%s\n%s",
@@ -128,7 +159,7 @@ func formatRareSighting(
 				distAndDirection),
 		}
 	case obs.RareOperator | obs.RareCountry:
-		return notifyMsg{
+		return &notifyMsg{
 			header: fmt.Sprintf("Rare Country & Operator: %s", sighting.Country),
 			body: fmt.Sprintf(
 				"%s\n%s\n%s",
@@ -137,7 +168,7 @@ func formatRareSighting(
 				distAndDirection),
 		}
 	case obs.RareType | obs.RareOperator | obs.RareCountry:
-		return notifyMsg{
+		return &notifyMsg{
 			header: fmt.Sprintf("TRIFECTA: %s, %s", typeTag, sighting.Country),
 			body: fmt.Sprintf(
 				"%s\n%s\n%s",
@@ -146,6 +177,32 @@ func formatRareSighting(
 				distAndDirection),
 		}
 	default:
-		panic("unknown rare type")
+		return nil
+	}
+}
+
+func getRareOdMessage(sighting obs.AircraftSighting, odRarities obs.RarityFlag) *notifyMsg {
+	switch odRarities { //nolint:exhaustive // NoRarity is filtered before calling formatRareSighting.
+	case obs.RareOrigin:
+		return &notifyMsg{
+			header: "Rare Origin: %s",
+			body:   sighting.Flightroute.Origin.Airport,
+		}
+	case obs.RareDestination:
+		return &notifyMsg{
+			header: "Rare Destination: %s",
+			body:   sighting.Flightroute.Destination.Airport,
+		}
+	case obs.RareOrigin | obs.RareDestination:
+		return &notifyMsg{
+			header: "Rare Origin and Destination",
+			body: fmt.Sprintf(
+				"%s\n%s",
+				sighting.Flightroute.Origin.Airport,
+				sighting.Flightroute.Destination.Airport,
+			),
+		}
+	default:
+		return nil
 	}
 }

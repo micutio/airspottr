@@ -9,15 +9,24 @@ const (
 )
 
 const (
-	NoRarity     RarityFlag = 0b000
-	RareType     RarityFlag = 0b001
-	RareOperator RarityFlag = 0b010
-	RareCountry  RarityFlag = 0b100
+	NoRarity        RarityFlag = 0b00000
+	RareType        RarityFlag = 0b00001
+	RareOperator    RarityFlag = 0b00010
+	RareCountry     RarityFlag = 0b00100
+	RareOrigin      RarityFlag = 0b01000
+	RareDestination RarityFlag = 0b10000
+
+	TocRarityMask RarityFlag = RareType | RareOperator | RareCountry
+	OdRarityMask  RarityFlag = RareOrigin | RareDestination
 )
 
 // RarityNotifyToggles selects which rarity dimensions may trigger desktop notifications.
 type RarityNotifyToggles struct {
-	Type, Operator, Country bool
+	Type        bool
+	Operator    bool
+	Country     bool
+	Origin      bool
+	Destination bool
 }
 
 func isRare(thisCount int, totalCount int) bool {
@@ -28,6 +37,7 @@ func isRare(thisCount int, totalCount int) bool {
 // guaranteed:
 //
 // Fraction  | Surprisal Score | Meaning
+// ----------|-----------------|--------------------------
 // 1/1       | 0               | Expected (zero surprise)
 // 1/10      | 1               | Moderately surprising
 // 1/100     | 2               | Very surprising
@@ -36,5 +46,5 @@ func isRare(thisCount int, totalCount int) bool {
 //
 // SurprisalConstant should be pegged to one of these levels.
 func surprisal(thisCount int, totalCount int) bool {
-	return SurprisalConstant < math.Log10(float64(totalCount/thisCount))
+	return SurprisalConstant < math.Log10(float64(totalCount)/float64(thisCount))
 }

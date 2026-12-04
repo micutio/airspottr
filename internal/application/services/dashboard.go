@@ -70,15 +70,21 @@ func (db *Dashboard) ConfigureRefresh(
 	db.flightRouteLookup = flightRouteLookup
 }
 
-// RefreshBatch evaluates a batch of aircraft records, emits rarity notifications, and resolves missing routes.
+// RefreshBatch evaluates a batch of aircraft records,
+// i.e.: classify type, operator and country,
+// and resolves missing routes.
+// After that, notifications are sent out in case any rare items of the
+// following categories have been detected:
+// - type
+// - operator
+// - country
+// - origin airport
+// - destination airport.
 func (db *Dashboard) RefreshBatch(
 	records []obs.AircraftRecord,
 	toggles obs.RarityNotifyToggles,
 ) []obs.AircraftSighting {
 	db.ProcessAircraftRecords(records)
-	if db.notifier != nil {
-		db.notifier.EmitRarityNotifications(db.currentSightings, toggles)
-	}
 	if db.flightRouteLookup != nil {
 		callsignsWithoutRoute := GetCallsignsRequiringRoutes(db.currentSightings)
 		if len(callsignsWithoutRoute) > 0 {
@@ -87,6 +93,9 @@ func (db *Dashboard) RefreshBatch(
 				db.AssignFlightRoutes(routes)
 			}
 		}
+	}
+	if db.notifier != nil {
+		db.notifier.EmitRarityNotifications(db.currentSightings, toggles)
 	}
 	return db.currentSightings
 }
@@ -148,15 +157,17 @@ func (db *Dashboard) AssignFlightRoutes(flightRouteRecords map[string]ref.Flight
 			continue
 		}
 
-		if flightRoute, ok := flightRouteRecords[sighting.LastFlightNo]; ok {
-			sighting.Flightroute = flightRoute
+		if flightroute, ok := flightRouteRecords[sighting.LastFlightNo]; ok {
+			obs.EvaluateFlightroute(&db.State, flightroute, sighting)
+			sighting.Flightroute = flightroute
 		}
 	}
 
-	for callsign, flightRoute := range flightRouteRecords {
+	for callsign, flightroute := range flightRouteRecords {
 		for hex, sighting := range db.Sightings {
-			if sighting.LastFlightNo == callsign {
-				sighting.Flightroute = flightRoute
+			if sighting.LastFlightNo == callsign && sighting.Flightroute != flightroute {
+				obs.EvaluateFlightroute(&db.State, flightroute, &sighting)
+				sighting.Flightroute = flightroute
 				db.Sightings[hex] = sighting
 			}
 		}
@@ -169,17 +180,21 @@ func (db *Dashboard) SaveState(
 	db.State.EnsureInitialized()
 
 	dashboardState := DashboardState{
-		Lat:                db.Observer.Latitude,
-		Lon:                db.Observer.Longitude,
-		Fastest:            db.Fastest,
-		Highest:            db.Highest,
-		AircraftSightings:  db.Sightings,
-		TotalTypeCount:     db.SightedTypes,
-		TotalOperatorCount: db.SightedOperators,
-		TotalCountryCount:  db.SightedCountries,
-		SeenTypeCount:      db.SeenType,
-		SeenOperatorCount:  db.SeenOperator,
-		SeenCountryCount:   db.SeenCountry,
+		Lat:                   db.Observer.Latitude,
+		Lon:                   db.Observer.Longitude,
+		Fastest:               db.Fastest,
+		Highest:               db.Highest,
+		AircraftSightings:     db.Sightings,
+		TotalTypeCount:        db.SightedTypes,
+		TotalOperatorCount:    db.SightedOperators,
+		TotalCountryCount:     db.SightedCountries,
+		TotalOriginCount:      db.SightedOrigins,
+		TotalDestinationCount: db.SightedDestinations,
+		SeenTypeCount:         db.SeenType,
+		SeenOperatorCount:     db.SeenOperator,
+		SeenCountryCount:      db.SeenCountry,
+		SeenOriginCount:       db.SeenOrigin,
+		SeenDestinationCount:  db.SeenDestination,
 	}
 	locationKey := ref.LocationKey(db.Observer.Latitude, db.Observer.Longitude)
 
@@ -200,16 +215,20 @@ func (db *Dashboard) RestoreState(state *DashboardState) error {
 	}
 
 	db.State = obs.State{
-		Observer:         db.Observer,
-		Sightings:        state.AircraftSightings,
-		SeenType:         state.SeenTypeCount,
-		SeenOperator:     state.SeenOperatorCount,
-		SeenCountry:      state.SeenCountryCount,
-		SightedTypes:     state.TotalTypeCount,
-		SightedOperators: state.TotalOperatorCount,
-		SightedCountries: state.TotalCountryCount,
-		Fastest:          state.Fastest,
-		Highest:          state.Highest,
+		Observer:            db.Observer,
+		Sightings:           state.AircraftSightings,
+		SeenType:            state.SeenTypeCount,
+		SeenOperator:        state.SeenOperatorCount,
+		SeenCountry:         state.SeenCountryCount,
+		SeenOrigin:          state.SeenOriginCount,
+		SeenDestination:     state.SeenDestinationCount,
+		SightedTypes:        state.TotalTypeCount,
+		SightedOperators:    state.TotalOperatorCount,
+		SightedCountries:    state.TotalCountryCount,
+		SightedOrigins:      state.TotalOriginCount,
+		SightedDestinations: state.TotalDestinationCount,
+		Fastest:             state.Fastest,
+		Highest:             state.Highest,
 	}
 	db.State.EnsureInitialized()
 

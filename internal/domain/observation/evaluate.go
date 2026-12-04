@@ -88,6 +88,28 @@ func EvaluateBatch(
 	return currentSightings
 }
 
+func EvaluateFlightroute(
+	state *State,
+	flightroute ref.FlightrouteRecord,
+	sighting *AircraftSighting,
+) {
+	origin := flightroute.Origin.Airport
+	dest := flightroute.Destination.Airport
+	originCountNew := state.RecordOrigin(origin)
+	destinationCountNew := state.RecordDestination(dest)
+	odRarity := NoRarity
+
+	if isRare(originCountNew, state.SightedOrigins) {
+		odRarity |= RareOrigin
+	}
+
+	if isRare(destinationCountNew, state.SightedDestinations) {
+		odRarity |= RareDestination
+	}
+
+	sighting.Rarities |= odRarity
+}
+
 func classifyType(
 	state *State,
 	sighting *AircraftSighting,
