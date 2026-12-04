@@ -1,7 +1,6 @@
 package observation
 
 import (
-	"math"
 	"strings"
 	"time"
 
@@ -32,11 +31,6 @@ func IdentifyFlight(previousFlight, thisFlight string, isNewSighting bool) Fligh
 		Updated:    updated,
 		NewFlight:  isNewSighting || updated,
 	}
-}
-
-func isRare(thisCount, total int) bool {
-	threshold := math.Log(float64(total)) - RarityConstant
-	return float64(thisCount) < threshold
 }
 
 // EvaluateBatch applies flight identity, classification, rarity, and
