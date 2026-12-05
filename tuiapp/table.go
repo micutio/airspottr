@@ -165,13 +165,13 @@ func initTableStyle(theme Theme) table.Styles {
 func newCurrentAircraftTable(tableStyle table.Styles) sortableTable {
 	specs := []colSpec{
 		{title: "DST", width: 4, flex: false},
-		{title: "FNO", width: 8, flex: false},
-		{title: "TID", width: 8, flex: true},
+		{title: "HDG", width: 4, flex: false},
+		{title: "SPD", width: 4, flex: false},
+		{title: "ALT", width: 7, flex: false},
+		{title: "FLT", width: 8, flex: false},
+		{title: "TYP", width: 8, flex: true},
 		{title: "DEP", width: 4, flex: false},
 		{title: "ARR", width: 4, flex: false},
-		{title: "ALT", width: 7, flex: false},
-		{title: "SPD", width: 4, flex: false},
-		{title: "HDG", width: 4, flex: false},
 	}
 	return newSortableTable(tableStyle, specs, fnoCol)
 }
@@ -247,13 +247,13 @@ func (t *tuiTables) resizeForTerminal(terminalWidth int) {
 func aircraftToRow(sighting obs.AircraftSighting, route ref.FlightrouteRecord) table.Row {
 	return table.Row{
 		fmt.Sprintf("%3.0f", sighting.Distance),
+		fmt.Sprintf("%3.0f", sighting.LastRecord.NavHeading),
+		fmt.Sprintf("%3.0f", sighting.LastRecord.GroundSpeed),
+		sighting.LastRecord.GetAltitudeAsStr(),
 		sighting.LastRecord.GetCallsignAsStr(),
 		sighting.TypeDesc,
 		route.Origin.IataCode,
 		route.Destination.IataCode,
-		sighting.LastRecord.GetAltitudeAsStr(),
-		fmt.Sprintf("%3.0f", sighting.LastRecord.GroundSpeed),
-		fmt.Sprintf("%3.0f", sighting.LastRecord.NavHeading),
 	}
 }
 

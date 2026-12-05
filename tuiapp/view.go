@@ -166,7 +166,7 @@ func (m *model) viewRightPanel() string {
 			lipgloss.JoinHorizontal(
 				lipgloss.Left,
 				listItem("ALT", highest.LastRecord.GetAltitudeAsStr()),
-				listItem("FNO", highest.LastFlightNo),
+				listItem("FLT", highest.LastFlightNo),
 				listItem("REG", highest.Registration),
 				listItem("TID", highest.TypeDesc),
 			),
@@ -174,7 +174,7 @@ func (m *model) viewRightPanel() string {
 			lipgloss.JoinHorizontal(
 				lipgloss.Left,
 				listItem("SPD", fmt.Sprintf("%5.0f", fastest.LastRecord.GroundSpeed)),
-				listItem("FNO", fastest.LastFlightNo),
+				listItem("FLT", fastest.LastFlightNo),
 				listItem("REG", fastest.Registration),
 				listItem("TID", fastest.TypeDesc),
 			),
