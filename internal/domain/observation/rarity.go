@@ -5,7 +5,7 @@ import "math"
 type RarityFlag int
 
 const (
-	SurprisalConstant float64 = 3.0
+	SurprisalConstant float64 = 4.0
 )
 
 const (
