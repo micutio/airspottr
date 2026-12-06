@@ -131,6 +131,7 @@ func TestSaveAndLoadState(t *testing.T) {
 	dashboard := srv.NewDashboard(
 		1.0,
 		2.0,
+		250,
 		nil,
 		io.Discard)
 	dashboard.Sightings["ABC123"] = sighting
@@ -157,6 +158,7 @@ func TestSaveAndLoadState(t *testing.T) {
 	dashboard2 := srv.NewDashboard(
 		1.0,
 		2.0,
+		250,
 		nil,
 		io.Discard)
 

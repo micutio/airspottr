@@ -37,6 +37,7 @@ type Dashboard struct {
 }
 
 func NewDashboard(lat, lon float64,
+	radius int,
 	classifier obs.Classifier,
 	stderr io.Writer,
 ) *Dashboard {
@@ -48,7 +49,7 @@ func NewDashboard(lat, lon float64,
 	}
 	logger := slog.New(slog.NewTextHandler(stderr, nil))
 	dashboard := Dashboard{
-		State:             obs.NewState(ref.NewCoordinates(lat, lon)),
+		State:             obs.NewState(ref.NewCoordinates(lat, lon), radius),
 		currentSightings:  []obs.AircraftSighting{},
 		classifier:        classifier,
 		notifier:          nil,
@@ -259,6 +260,7 @@ func (db *Dashboard) RestoreState(state *DashboardState) error {
 
 	db.State = obs.State{
 		Observer:            db.Observer,
+		Radius:              db.Radius,
 		Sightings:           state.AircraftSightings,
 		SeenType:            state.SeenTypeCount,
 		SeenOperator:        state.SeenOperatorCount,

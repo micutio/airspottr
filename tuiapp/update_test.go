@@ -122,7 +122,7 @@ func TestUpdateFetchesFlightRoutesAsynchronously(t *testing.T) {
 		tableStyle:      style,
 		theme:           theme,
 		tables:          newTuiTables(style),
-		dashboard:       srv.NewDashboard(53.55, 9.99, nil, io.Discard),
+		dashboard:       srv.NewDashboard(53.55, 9.99, 250, nil, io.Discard),
 		flightrouteRepo: mockRouteSource{routes: map[string]ref.FlightrouteRecord{"BAW123": route}},
 	}
 

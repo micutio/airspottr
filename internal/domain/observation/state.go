@@ -7,6 +7,7 @@ import (
 // State is the spotting-session snapshot used by EvaluateBatch.
 type State struct {
 	Observer            ref.Coordinates
+	Radius              int
 	Sightings           map[string]AircraftSighting // keyed by ICAO hex
 	SeenType            map[string]int
 	SeenOperator        map[string]int
@@ -23,9 +24,10 @@ type State struct {
 }
 
 // NewState creates an initialized spotting session State for the given observer coordinates.
-func NewState(observer ref.Coordinates) State {
+func NewState(observer ref.Coordinates, radius int) State {
 	return State{
 		Observer:            observer,
+		Radius:              radius,
 		Sightings:           make(map[string]AircraftSighting),
 		SeenType:            make(map[string]int),
 		SeenOperator:        make(map[string]int),

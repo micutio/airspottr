@@ -31,18 +31,24 @@ func main() {
 
 	var argIsUseTicker bool
 	var argLatLon []float64
+	var argRadius int
 	var argLocation string
 
-	setupCommandLineFlags(&argIsUseTicker, &argLatLon, &argLocation)
+	setupCommandLineFlags(&argIsUseTicker, &argLatLon, &argRadius, &argLocation)
 	pflag.Parse()
 
 	if val, ok := predefinedLocations[argLocation]; ok {
 		argLatLon = val
 	}
 
+	if argRadius < 1 || argRadius > 250 {
+		panic("Invalid radius, must be between 0 and 250 NM!")
+	}
+
 	options := adsb.RequestOptions{
-		Lat: argLatLon[0],
-		Lon: argLatLon[1],
+		Lat:    argLatLon[0],
+		Lon:    argLatLon[1],
+		Radius: argRadius,
 	}
 
 	if argIsUseTicker {
@@ -84,7 +90,7 @@ func buildCoreServices(
 		return nil, nil, nil, fmt.Errorf("load reference data: %w", classifierErr)
 	}
 
-	dashboard := srv.NewDashboard(options.Lat, options.Lon, classifier, errOut)
+	dashboard := srv.NewDashboard(options.Lat, options.Lon, options.Radius, classifier, errOut)
 	if currentState, ok := pers.StateForLocation(appState, options.Lat, options.Lon); ok {
 		if loadErr := dashboard.RestoreState(&currentState); loadErr != nil {
 			return nil, nil, nil, fmt.Errorf("restore dashboard state: %w", loadErr)
@@ -141,7 +147,12 @@ func buildTUIApp(appName string, options adsb.RequestOptions) (tuiapp.Dependenci
 	}, nil
 }
 
-func setupCommandLineFlags(argIsUseTicker *bool, argLatLon *[]float64, argLocation *string) {
+func setupCommandLineFlags(
+	argIsUseTicker *bool,
+	argLatLon *[]float64,
+	argRadius *int,
+	argLocation *string,
+) {
 	// Whether to launch the Ticker or TUI app.
 	pflag.BoolVarP(
 		argIsUseTicker,
@@ -151,13 +162,20 @@ func setupCommandLineFlags(argIsUseTicker *bool, argLatLon *[]float64, argLocati
 		"print plane spotting information on the command line without TUI")
 	pflag.Lookup("ticker").NoOptDefVal = "true"
 
-	// Location to plane spot, provided as lat,lon coordinates
 	pflag.Float64SliceVarP(
 		argLatLon,
 		"latlon",
 		"l",
 		[]float64{0, 0},
 		"define the location where to spot planes")
+
+	pflag.IntVarP(
+		argRadius,
+		"radius",
+		"r",
+		250,
+		"define the radius to search around the location in NM [0-250]",
+	)
 
 	pflag.StringVarP(
 		argLocation,

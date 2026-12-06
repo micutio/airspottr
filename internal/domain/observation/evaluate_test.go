@@ -42,7 +42,7 @@ func (s mockClassifier) CountryByRegistration(reg string) (string, bool) {
 }
 
 func emptyState() State {
-	return NewState(ref.NewCoordinates(53.55, 9.99))
+	return NewState(ref.NewCoordinates(53.55, 9.99), 250)
 }
 
 func baseRecord() AircraftRecord {

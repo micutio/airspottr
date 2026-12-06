@@ -36,6 +36,7 @@ func TestRefreshBatchAssignsFlightRoutesByCallsign(t *testing.T) {
 	dashboard := NewDashboard(
 		53.55,
 		9.99,
+		250,
 		nil,
 		io.Discard,
 	)
@@ -120,7 +121,7 @@ func TestAssignFlightRoutesAndNotifyOnlyForwardsODToggles(t *testing.T) {
 	t.Parallel()
 
 	notifier := &mockNotifier{}
-	dashboard := NewDashboard(53.55, 9.99, nil, io.Discard)
+	dashboard := NewDashboard(53.55, 9.99, 250, nil, io.Discard)
 	dashboard.ConfigureRefresh(notifier, nil)
 
 	records := []obs.AircraftRecord{{Hex: "abc123", Flight: "BAW123", Lat: 53.6, Lon: 10.0}}
@@ -152,7 +153,7 @@ func TestAssignFlightRoutesAndNotifyOnlyForwardsODToggles(t *testing.T) {
 func TestAssignFlightRoutesCountsEachAirportOnce(t *testing.T) {
 	t.Parallel()
 
-	dashboard := NewDashboard(53.55, 9.99, nil, io.Discard)
+	dashboard := NewDashboard(53.55, 9.99, 250, nil, io.Discard)
 	records := []obs.AircraftRecord{{Hex: "abc123", Flight: "BAW123", Lat: 53.6, Lon: 10.0}}
 	dashboard.RefreshBatch(records, obs.RarityNotifyToggles{})
 
@@ -191,7 +192,7 @@ func TestAssignFlightRoutesAndNotifyAfterAircraftLeavesCurrentBatch(t *testing.T
 	t.Parallel()
 
 	notifier := &mockNotifier{}
-	dashboard := NewDashboard(53.55, 9.99, nil, io.Discard)
+	dashboard := NewDashboard(53.55, 9.99, 250, nil, io.Discard)
 	dashboard.ConfigureRefresh(notifier, nil)
 
 	// Poll 1: aircraft is present, route lookup pending.

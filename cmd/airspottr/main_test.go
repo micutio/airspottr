@@ -22,8 +22,9 @@ func TestBuildAppsWithDifferentLocations(t *testing.T) {
 	for _, loc := range locations {
 		t.Run(loc.name+"_ticker", func(t *testing.T) {
 			options := adsb.RequestOptions{
-				Lat: loc.lat,
-				Lon: loc.lon,
+				Lat:    loc.lat,
+				Lon:    loc.lon,
+				Radius: 250,
 			}
 			deps, err := buildTickerApp("testapp", options)
 			if err != nil {
@@ -38,8 +39,9 @@ func TestBuildAppsWithDifferentLocations(t *testing.T) {
 
 		t.Run(loc.name+"_tui", func(t *testing.T) {
 			options := adsb.RequestOptions{
-				Lat: loc.lat,
-				Lon: loc.lon,
+				Lat:    loc.lat,
+				Lon:    loc.lon,
+				Radius: 250,
 			}
 			deps, err := buildTUIApp("testapp", options)
 			if err != nil {

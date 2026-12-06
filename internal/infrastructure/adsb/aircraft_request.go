@@ -35,8 +35,9 @@ var (
 )
 
 type RequestOptions struct {
-	Lat float64
-	Lon float64
+	Lat    float64
+	Lon    float64
+	Radius int
 }
 
 // See https://www.adsbexchange.com/version-2-api-wip/
@@ -184,8 +185,9 @@ func NewAircraftRequest(opts RequestOptions, stderr io.Writer) (*AircraftRequest
 func createAircraftReqURL(opts RequestOptions) (string, error) {
 	latStr := strconv.FormatFloat(opts.Lat, 'f', 6, 32)
 	lonStr := strconv.FormatFloat(opts.Lon, 'f', 6, 32)
+	radiusStr := strconv.Itoa(opts.Radius)
 	baseURL := &url.URL{Scheme: reqProtocolHTTPS, Host: reqHostAircraft}
-	fullURL := baseURL.JoinPath("api", "v2", "lat", latStr, "lon", lonStr, "dist", "250")
+	fullURL := baseURL.JoinPath("api", "v2", "lat", latStr, "lon", lonStr, "dist", radiusStr)
 	targetURL := fullURL.String()
 	validatedURL, valErr := validateURL(targetURL)
 	if valErr != nil {

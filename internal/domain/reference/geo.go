@@ -71,7 +71,7 @@ type DistanceStruct struct {
 	C float64 // Must be multiplied to obtain distance. Public in order to allow unexpected calculations.
 }
 
-func newDistanceStruct(distance float64) DistanceStruct {
+func NewDistanceStruct(distance float64) DistanceStruct {
 	return DistanceStruct{C: distance}
 }
 
@@ -103,5 +103,5 @@ func Distance(p, q Coordinates) DistanceStruct {
 			math.Pow(math.Sin(deltaLon/2), 2)
 	c := 2 * math.Atan2(math.Sqrt(a), math.Sqrt(1-a))
 
-	return newDistanceStruct(c)
+	return NewDistanceStruct(c)
 }
