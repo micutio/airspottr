@@ -1,14 +1,38 @@
 package adsb
 
 import (
-	"encoding/json"
+	"bytes"
+	"fmt"
 	"io"
+	"net/http"
 	"slices"
+	"strings"
 	"testing"
 )
 
-func TestAircraftJSONMapsToDomainModel(t *testing.T) {
-	raw := []byte(`{
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func jsonResponse(status int, contentType, body string) *http.Response {
+	header := make(http.Header)
+	if contentType != "" {
+		header.Set("Content-Type", contentType)
+	}
+	return &http.Response{
+		StatusCode: status,
+		Status:     fmt.Sprintf("%d %s", status, http.StatusText(status)),
+		Header:     header,
+		Body:       io.NopCloser(strings.NewReader(body)),
+	}
+}
+
+func TestAircraftRequestMapsJSONToDomainModel(t *testing.T) {
+	t.Parallel()
+
+	raw := `{
 		"now": 1,
 		"resultCount": 1,
 		"ptime": 2,
@@ -25,17 +49,29 @@ func TestAircraftJSONMapsToDomainModel(t *testing.T) {
 				"ownOp": "British Airways"
 			}
 		]
-	}`)
+	}`
 
-	var data aircraftQueryResponse
-	if err := json.Unmarshal(raw, &data); err != nil {
-		t.Fatalf("unmarshal aircraft payload: %v", err)
-	}
-	if len(data.Aircraft) != 1 {
-		t.Fatalf("want one aircraft, got %d", len(data.Aircraft))
+	client := &http.Client{
+		Transport: roundTripFunc(func(_ *http.Request) (*http.Response, error) {
+			return jsonResponse(http.StatusOK, "application/json", raw), nil
+		}),
 	}
 
-	aircraft := data.Aircraft[0].toDomain()
+	req, err := NewAircraftRequestWithClient(
+		RequestOptions{Lat: 51.5, Lon: -0.12, Radius: 100},
+		client,
+		io.Discard,
+	)
+	if err != nil {
+		t.Fatalf("NewAircraftRequestWithClient() error = %v", err)
+	}
+
+	records := req.RequestAircraft()
+	if len(records) != 1 {
+		t.Fatalf("len(records) = %d, want 1", len(records))
+	}
+
+	aircraft := records[0]
 	if aircraft.Hex != "abc123" {
 		t.Fatalf("hex mismatch: got %q", aircraft.Hex)
 	}
@@ -50,8 +86,10 @@ func TestAircraftJSONMapsToDomainModel(t *testing.T) {
 	}
 }
 
-func TestFlightRouteJSONMapsToDomainModel(t *testing.T) {
-	raw := []byte(`{
+func TestFlightrouteRequestMapsJSONToDomainModel(t *testing.T) {
+	t.Parallel()
+
+	raw := `{
 		"response": {
 			"flightroute": {
 				"callsign": "BAW123",
@@ -89,14 +127,24 @@ func TestFlightRouteJSONMapsToDomainModel(t *testing.T) {
 				}
 			}
 		}
-	}`)
+	}`
 
-	var data flightRouteQueryResponse
-	if err := json.Unmarshal(raw, &data); err != nil {
-		t.Fatalf("unmarshal flightroute payload: %v", err)
+	client := &http.Client{
+		Transport: roundTripFunc(func(_ *http.Request) (*http.Response, error) {
+			return jsonResponse(http.StatusOK, "application/json", raw), nil
+		}),
 	}
 
-	route := data.Response.Flightroute.toDomain()
+	req, err := NewFlightrouteRequestWithClient(client, io.Discard)
+	if err != nil {
+		t.Fatalf("NewFlightrouteRequestWithClient() error = %v", err)
+	}
+
+	routes := req.GetFlightroutes([]string{"BAW123"})
+	route, ok := routes["BAW123"]
+	if !ok {
+		t.Fatal("expected route for BAW123")
+	}
 	if route.Callsign != "BAW123" {
 		t.Fatalf("callsign mismatch: got %q", route.Callsign)
 	}
@@ -114,19 +162,38 @@ func TestFlightRouteJSONMapsToDomainModel(t *testing.T) {
 func TestPendingCallsignsAreDeduplicated(t *testing.T) {
 	t.Parallel()
 
-	req, err := NewFlightrouteRequest(io.Discard)
-	if err != nil {
-		t.Fatalf("NewFlightrouteRequest() unexpected error: %v", err)
+	var logBuf bytes.Buffer
+	client := &http.Client{
+		Transport: roundTripFunc(func(_ *http.Request) (*http.Response, error) {
+			return jsonResponse(http.StatusOK, "application/json", `{"response":{"flightroute":{}}}`), nil
+		}),
 	}
 
-	req.RestorePendingCallsigns([]string{"BAW123", "DLH456", "BAW123", ""})
-	req.pendingCallsignsMu.Lock()
-	req.enqueuePendingCallsigns([]string{"DLH456", "AFR789", "BAW123"})
-	req.pendingCallsignsMu.Unlock()
+	req, err := NewFlightrouteRequestWithClient(client, &logBuf)
+	if err != nil {
+		t.Fatalf("NewFlightrouteRequestWithClient() unexpected error: %v", err)
+	}
 
+	// RestorePendingCallsigns deduplicates and ignores empty strings.
+	req.RestorePendingCallsigns([]string{"BAW123", "DLH456", "BAW123", ""})
 	got := req.GetPendingCallsigns()
-	want := []string{"BAW123", "DLH456", "AFR789"}
+	want := []string{"BAW123", "DLH456"}
 	if !slices.Equal(got, want) {
-		t.Fatalf("GetPendingCallsigns() = %v, want %v", got, want)
+		t.Fatalf("GetPendingCallsigns() after restore = %v, want %v", got, want)
+	}
+
+	// Queue more than FlightRouteQueryThreshold callsigns with duplicates; overflow stays deduplicated in pending.
+	batch := []string{
+		"CS01", "CS02", "CS03", "CS04", "CS05",
+		"CS06", "CS07", "CS08", "CS09", "CS10",
+		"CS11", "CS11", "CS12", "",
+	}
+	req.GetFlightroutes(batch)
+
+	// 2 restored + 12 unique new = 14 total; FlightRouteQueryThreshold (10) processed -> 4 remaining.
+	gotRemaining := req.GetPendingCallsigns()
+	wantRemaining := []string{"CS09", "CS10", "CS11", "CS12"}
+	if !slices.Equal(gotRemaining, wantRemaining) {
+		t.Fatalf("GetPendingCallsigns() after batch = %v, want %v", gotRemaining, wantRemaining)
 	}
 }

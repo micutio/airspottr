@@ -152,15 +152,6 @@ type AircraftRequest struct {
 }
 
 func NewAircraftRequest(opts RequestOptions, stderr io.Writer) (*AircraftRequest, error) {
-	aircraftReqURL, urlErr := createAircraftReqURL(opts)
-	if urlErr != nil {
-		return nil, fmt.Errorf("NewRequest: %w", urlErr)
-	}
-
-	if stderr == nil {
-		stderr = io.Discard
-	}
-
 	client := &http.Client{
 		Timeout: reqTimeout,
 		Transport: &http.Transport{
@@ -169,6 +160,27 @@ func NewAircraftRequest(opts RequestOptions, stderr io.Writer) (*AircraftRequest
 				MaxVersion: tls.VersionTLS13,
 			},
 		},
+	}
+
+	return NewAircraftRequestWithClient(opts, client, stderr)
+}
+
+// NewAircraftRequestWithClient constructs an AircraftRequest using the provided HTTP client.
+func NewAircraftRequestWithClient(
+	opts RequestOptions,
+	client *http.Client,
+	stderr io.Writer,
+) (*AircraftRequest, error) {
+	aircraftReqURL, urlErr := createAircraftReqURL(opts)
+	if urlErr != nil {
+		return nil, fmt.Errorf("NewRequest: %w", urlErr)
+	}
+
+	if stderr == nil {
+		stderr = io.Discard
+	}
+	if client == nil {
+		client = &http.Client{Timeout: reqTimeout}
 	}
 
 	request := &AircraftRequest{

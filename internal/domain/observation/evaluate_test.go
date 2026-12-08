@@ -343,3 +343,35 @@ func TestEvaluateFlightrouteSkipsUnavailableAndFlagsRare(t *testing.T) {
 		t.Fatalf("expected RareOrigin|RareDestination flags, got %b", sighting.Rarities)
 	}
 }
+
+func TestEvaluateBatchTracksHighestAndFastestWithGroundAltitude(t *testing.T) {
+	t.Parallel()
+
+	state := emptyState()
+	ground := baseRecord()
+	ground.Hex = "gnd1"
+	ground.Flight = "GND1"
+	ground.AltBaro = "ground"
+	ground.GroundSpeed = 20
+
+	cruising := baseRecord()
+	cruising.Hex = "air1"
+	cruising.Flight = "AIR1"
+	cruising.AltBaro = 38000.0
+	cruising.GroundSpeed = 480
+
+	lower := baseRecord()
+	lower.Hex = "air2"
+	lower.Flight = "AIR2"
+	lower.AltBaro = 22000.0
+	lower.GroundSpeed = 520
+
+	EvaluateBatch(&state, []AircraftRecord{ground, cruising, lower}, mockClassifier{}, time.Now())
+
+	if state.Highest.LastFlightNo != "AIR1" {
+		t.Fatalf("Highest = %q, want AIR1", state.Highest.LastFlightNo)
+	}
+	if state.Fastest.LastFlightNo != "AIR2" {
+		t.Fatalf("Fastest = %q, want AIR2", state.Fastest.LastFlightNo)
+	}
+}

@@ -3,6 +3,7 @@ package notify
 import (
 	"fmt"
 	"io"
+	"sync"
 
 	"github.com/gen2brain/beeep"
 
@@ -10,18 +11,35 @@ import (
 	obs "github.com/micutio/airspottr/internal/domain/observation"
 )
 
+var beeepAppNameMu sync.Mutex //nolint:gochecknoglobals // guards package-global beeep.AppName
+
+// DispatchFunc dispatches a desktop notification.
+type DispatchFunc func(title, message string, appIcon any) error
+
 // BeeepNotifier emits desktop notifications for rare sighting events.
 type BeeepNotifier struct {
-	out io.Writer
+	out      io.Writer
+	notifyFn DispatchFunc
 }
 
 func NewBeeepNotifier(appName string, consoleOut io.Writer) *BeeepNotifier {
+	beeepAppNameMu.Lock()
 	beeep.AppName = appName //nolint:reassign // This is the only way to set app name in beeep.
+	beeepAppNameMu.Unlock()
+	return NewBeeepNotifierWithFunc(consoleOut, beeep.Notify)
+}
+
+// NewBeeepNotifierWithFunc constructs a BeeepNotifier with a custom notification dispatch function.
+func NewBeeepNotifierWithFunc(consoleOut io.Writer, notifyFn DispatchFunc) *BeeepNotifier {
 	if consoleOut == nil {
 		consoleOut = io.Discard
 	}
+	if notifyFn == nil {
+		notifyFn = beeep.Notify
+	}
 	return &BeeepNotifier{
-		out: consoleOut,
+		out:      consoleOut,
+		notifyFn: notifyFn,
 	}
 }
 
@@ -63,7 +81,7 @@ func (n *BeeepNotifier) emitRarityWithToggles(
 	messages := formatRareSighting(sighting, rarityFlag)
 	for _, msg := range messages {
 		_, _ = fmt.Fprintf(n.out, "%s\n%s\n", msg.header, msg.body)
-		if err := beeep.Notify(msg.header, msg.body, assets.IconPNG); err != nil {
+		if err := n.notifyFn(msg.header, msg.body, assets.IconPNG); err != nil {
 			_, _ = fmt.Fprintf(n.out, "warning: desktop notification failed: %v\n", err)
 		}
 	}

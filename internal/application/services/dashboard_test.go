@@ -221,3 +221,50 @@ func TestAssignFlightRoutesAndNotifyAfterAircraftLeavesCurrentBatch(t *testing.T
 		t.Fatalf("expected 1 sighting notified from Sightings fallback, got %+v", notifier.calls)
 	}
 }
+
+func TestDashboardSaveAndRestoreState(t *testing.T) {
+	t.Parallel()
+
+	dashboard := NewDashboard(53.55, 9.99, 250, nil, nil)
+	dashboard.RefreshBatch([]obs.AircraftRecord{
+		{Hex: "a1", Flight: "BAW1", Lat: 53.6, Lon: 10.0, GroundSpeed: 500, AltBaro: 38000.0},
+		{Hex: "a2", Flight: "DLH2", Lat: 53.7, Lon: 10.1, GroundSpeed: 420, AltBaro: 41000.0},
+	}, obs.RarityNotifyToggles{})
+
+	if got := dashboard.GetFastest().LastFlightNo; got != "BAW1" {
+		t.Fatalf("GetFastest() = %q, want BAW1", got)
+	}
+	if got := dashboard.GetHighest().LastFlightNo; got != "DLH2" {
+		t.Fatalf("GetHighest() = %q, want DLH2", got)
+	}
+	if got := len(dashboard.GetCurrentSightings()); got != 2 {
+		t.Fatalf("len(GetCurrentSightings()) = %d, want 2", got)
+	}
+
+	saved := dashboard.SaveState([]string{"BAW1"})
+	locKey := ref.LocationKey(53.55, 9.99)
+	locState, ok := saved.LocationStates[locKey]
+	if !ok {
+		t.Fatalf("expected LocationStates[%q] present", locKey)
+	}
+
+	restored := NewDashboard(53.55, 9.99, 250, nil, io.Discard)
+	if err := restored.RestoreState(&locState); err != nil {
+		t.Fatalf("RestoreState() unexpected error: %v", err)
+	}
+	if restored.GetFastest().LastFlightNo != "BAW1" || restored.GetHighest().LastFlightNo != "DLH2" {
+		t.Fatalf("restored fastest/highest mismatch: fastest=%q highest=%q",
+			restored.GetFastest().LastFlightNo, restored.GetHighest().LastFlightNo)
+	}
+
+	// Nil state is a no-op.
+	if err := restored.RestoreState(nil); err != nil {
+		t.Fatalf("RestoreState(nil) unexpected error: %v", err)
+	}
+
+	// Coordinate mismatch returns error.
+	otherLoc := NewDashboard(1.35, 103.82, 250, nil, io.Discard)
+	if err := otherLoc.RestoreState(&locState); err == nil {
+		t.Fatal("expected error restoring state from different coordinates, got nil")
+	}
+}

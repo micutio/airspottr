@@ -1,34 +1,30 @@
+//nolint:exhaustruct_v5
 package persistence
 
 import (
-	"io"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	srv "github.com/micutio/airspottr/internal/application/services"
-	obs "github.com/micutio/airspottr/internal/domain/observation"
 	ref "github.com/micutio/airspottr/internal/domain/reference"
-	"github.com/micutio/airspottr/internal/infrastructure/adsb"
 )
 
 func TestSaveAndLoadMultipleLocations(t *testing.T) {
+	t.Parallel()
+
 	tmpDir := t.TempDir()
 	statePath := filepath.Join(tmpDir, "airspottr_state.json")
 
 	singaporeKey := ref.LocationKey(1.3521, 103.8198)
-	//nolint:exhaustruct_v5 // test fixture
 	state1 := &srv.PersistentState{
 		LocationStates: map[string]srv.DashboardState{
-			//nolint:exhaustruct_v5 // test fixture
 			singaporeKey: {
-				Lat: 1.3521,
-				Lon: 103.8198,
-				SeenTypeCount: map[string]int{
-					"A320": 5,
-				},
+				Lat:            1.3521,
+				Lon:            103.8198,
+				SeenTypeCount:  map[string]int{"A320": 5},
 				TotalTypeCount: 1,
 			},
 		},
@@ -47,24 +43,19 @@ func TestSaveAndLoadMultipleLocations(t *testing.T) {
 		t.Fatalf("expected Singapore location state to be found, got ok=%v, state=%+v", okSin, sin)
 	}
 
-	// Unsaved location should not be found
-	_, okHam := StateForLocation(loaded1, 53.5511, 9.9937)
-	if okHam {
+	// Unsaved location should not be found.
+	if _, okHam := StateForLocation(loaded1, 53.5511, 9.9937); okHam {
 		t.Fatal("expected Hamburg location state to not be found initially")
 	}
 
-	// Save Hamburg location to the same state file
+	// Save Hamburg location to the same state file; Singapore must be preserved.
 	hamburgKey := ref.LocationKey(53.5511, 9.9937)
-	//nolint:exhaustruct_v5 // test fixture
 	state2 := &srv.PersistentState{
 		LocationStates: map[string]srv.DashboardState{
-			//nolint:exhaustruct_v5 // test fixture
 			hamburgKey: {
-				Lat: 53.5511,
-				Lon: 9.9937,
-				SeenTypeCount: map[string]int{
-					"B738": 3,
-				},
+				Lat:            53.5511,
+				Lon:            9.9937,
+				SeenTypeCount:  map[string]int{"B738": 3},
 				TotalTypeCount: 1,
 			},
 		},
@@ -78,25 +69,19 @@ func TestSaveAndLoadMultipleLocations(t *testing.T) {
 		t.Fatal(load2Err)
 	}
 
-	// Both locations must now be present
 	sin2, okSin2 := StateForLocation(loaded2, 1.3521, 103.8198)
 	if !okSin2 || sin2.SeenTypeCount["A320"] != 5 {
-		t.Fatalf("expected SG state to remain intact after adding HAM, got ok=%v, state=%+v",
-			okSin2,
-			sin2)
+		t.Fatalf("expected SG state to remain intact after adding HAM, got ok=%v, state=%+v", okSin2, sin2)
 	}
 	ham2, okHam2 := StateForLocation(loaded2, 53.5511, 9.9937)
 	if !okHam2 || ham2.SeenTypeCount["B738"] != 3 {
 		t.Fatalf("expected Hamburg location state to be found, got ok=%v, state=%+v", okHam2, ham2)
 	}
 
-	// Unsaved location must still return false
-	_, okNY := StateForLocation(loaded2, 40.7128, -74.0060)
-	if okNY {
+	if _, okNY := StateForLocation(loaded2, 40.7128, -74.0060); okNY {
 		t.Fatal("expected New York location state to not be found")
 	}
 
-	// Ensure saved JSON on disk does not contain legacy "dashboard" field
 	diskBytes, diskByteErr := os.ReadFile(statePath)
 	if diskByteErr != nil {
 		t.Fatal(diskByteErr)
@@ -106,100 +91,46 @@ func TestSaveAndLoadMultipleLocations(t *testing.T) {
 	}
 }
 
-func TestSaveAndLoadState(t *testing.T) {
-	tmpDir := t.TempDir()
-	statePath := filepath.Join(tmpDir, "airspottr_state.json")
+func TestPersistenceEdgeCases(t *testing.T) {
+	t.Parallel()
 
-	sighting := obs.AircraftSighting{
-		Rarities:     obs.RareType,
-		LastSeen:     now(),
-		LastFlightNo: "TEST123",
-		Registration: "N12345",
-		Latitude:     1.23,
-		Longitude:    4.56,
-		Direction:    "north",
-		Distance:     789.0,
-		TypeShort:    "A320",
-		TypeDesc:     "Airbus A320",
-		Operator:     "TestAir",
-		Country:      "US",
-		Info:         "test info",
-		Flightroute:  *ref.GetDefaultFlightrouteRecord(),
-		LastRecord:   obs.AircraftRecord{}, //nolint:exhaustruct_v5 // using default values
-	}
+	t.Run("SaveState rejects nil state", func(t *testing.T) {
+		t.Parallel()
+		statePath := filepath.Join(t.TempDir(), "state.json")
+		err := SaveState(statePath, nil)
+		if !errors.Is(err, errNilState) {
+			t.Fatalf("SaveState(nil) error = %v, want %v", err, errNilState)
+		}
+	})
 
-	dashboard := srv.NewDashboard(
-		1.0,
-		2.0,
-		250,
-		nil,
-		io.Discard)
-	dashboard.Sightings["ABC123"] = sighting
+	t.Run("LoadState on non-existent file returns empty state", func(t *testing.T) {
+		t.Parallel()
+		statePath := filepath.Join(t.TempDir(), "missing.json")
+		state, err := LoadState(statePath)
+		if err != nil {
+			t.Fatalf("LoadState(missing) unexpected error: %v", err)
+		}
+		if _, ok := StateForLocation(state, 53.55, 9.99); ok {
+			t.Fatal("expected no location state for missing file")
+		}
+	})
 
-	request, reqErr := adsb.NewFlightrouteRequest(io.Discard)
-	if reqErr != nil {
-		t.Fatal(reqErr)
-	}
+	t.Run("LoadState on malformed JSON returns error", func(t *testing.T) {
+		t.Parallel()
+		statePath := filepath.Join(t.TempDir(), "corrupt.json")
+		if err := os.WriteFile(statePath, []byte("{not-json"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadState(statePath); err == nil {
+			t.Fatal("expected error for malformed JSON, got nil")
+		}
+	})
 
-	dashboard.SeenType["A"] = 1
-	dashboard.SeenOperator["OP"] = 2
-	dashboard.SeenCountry["US"] = 3
-	dashboard.SightedTypes = 1
-	dashboard.SightedOperators = 2
-	dashboard.SightedCountries = 3
-
-	request.RestorePendingCallsigns([]string{"TEST123", "OTHER456"})
-
-	stateToSave := dashboard.SaveState(request.GetPendingCallsigns())
-	if saveErr := SaveState(statePath, stateToSave); saveErr != nil {
-		t.Fatal(saveErr)
-	}
-
-	dashboard2 := srv.NewDashboard(
-		1.0,
-		2.0,
-		250,
-		nil,
-		io.Discard)
-
-	appState, appStateErr := LoadState(statePath)
-	if appStateErr != nil {
-		t.Fatal(appStateErr)
-	}
-
-	savedDashboard, ok := StateForLocation(appState, 1.0, 2.0)
-	if !ok {
-		t.Fatal("expected location state for (1.0, 2.0) to be found")
-	}
-	if loadDashboardErr := dashboard2.RestoreState(&savedDashboard); loadDashboardErr != nil {
-		t.Fatal(loadDashboardErr)
-	}
-
-	diskBytes, err := os.ReadFile(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(diskBytes), `"dashboard"`) {
-		t.Fatalf("expected 'dashboard' key not to be written by SaveState, got: %s", string(diskBytes))
-	}
-
-	if got := dashboard2.SeenType["A"]; got != 1 {
-		t.Fatalf("expected SeenType A=1, got %d", got)
-	}
-	if got := dashboard2.SeenOperator["OP"]; got != 2 {
-		t.Fatalf("expected SeenOperator OP=2, got %d", got)
-	}
-	if got := dashboard2.SeenCountry["US"]; got != 3 {
-		t.Fatalf("expected SeenCountry US=3, got %d", got)
-	}
-	if got := len(dashboard2.Sightings); got != 1 {
-		t.Fatalf("expected 1 aircraft sighting, got %d", got)
-	}
-	if got := dashboard2.Sightings["ABC123"].LastFlightNo; got != "TEST123" {
-		t.Fatalf("expected restored sighting flight TEST123, got %s", got)
-	}
-}
-
-func now() time.Time {
-	return time.Now().UTC().Truncate(time.Second)
+	t.Run("StateFilePath returns non-empty path ending with state file name", func(t *testing.T) {
+		t.Parallel()
+		path := StateFilePath()
+		if !strings.HasSuffix(path, stateFileName) {
+			t.Fatalf("StateFilePath() = %q, want suffix %q", path, stateFileName)
+		}
+	})
 }

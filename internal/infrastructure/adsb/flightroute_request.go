@@ -108,9 +108,6 @@ type FlightrouteRequest struct {
 }
 
 func NewFlightrouteRequest(stderr io.Writer) (*FlightrouteRequest, error) {
-	if stderr == nil {
-		stderr = io.Discard
-	}
 	client := &http.Client{
 		Timeout: reqTimeout,
 		Transport: &http.Transport{
@@ -119,6 +116,18 @@ func NewFlightrouteRequest(stderr io.Writer) (*FlightrouteRequest, error) {
 				MaxVersion: tls.VersionTLS13,
 			},
 		},
+	}
+
+	return NewFlightrouteRequestWithClient(client, stderr)
+}
+
+// NewFlightrouteRequestWithClient constructs a FlightrouteRequest using the provided HTTP client.
+func NewFlightrouteRequestWithClient(client *http.Client, stderr io.Writer) (*FlightrouteRequest, error) {
+	if stderr == nil {
+		stderr = io.Discard
+	}
+	if client == nil {
+		client = &http.Client{Timeout: reqTimeout}
 	}
 
 	request := &FlightrouteRequest{
@@ -304,6 +313,8 @@ func (r *FlightrouteRequest) sendRequest(targetURL string) ([]byte, error) {
 }
 
 func (r *FlightrouteRequest) ClearFlightrouteCache() {
+	r.cachedFlightroutesMu.Lock()
+	defer r.cachedFlightroutesMu.Unlock()
 	r.cachedFlightroutes = make(map[string]ref.FlightrouteRecord)
 }
 

@@ -1,6 +1,7 @@
 package tuiapp
 
 import (
+	"errors"
 	"io"
 	"log/slog"
 	"os"
@@ -15,6 +16,13 @@ import (
 	pers "github.com/micutio/airspottr/internal/infrastructure/persistence"
 )
 
+var (
+	// ErrMissingDashboard is returned when NewModel is called without a Dashboard.
+	ErrMissingDashboard = errors.New("dashboard is required for TUI startup")
+	// ErrMissingSources is returned when NewModel is called without aircraft or flight route sources.
+	ErrMissingSources = errors.New("aircraft and route sources are required for TUI startup")
+)
+
 type Dependencies struct {
 	AppName             string
 	AircraftSource      srv.AircraftDataSource
@@ -25,18 +33,13 @@ type Dependencies struct {
 	ErrorLog            io.Writer
 }
 
-func RunWithDependencies(deps Dependencies) {
-	if deps.ErrorLog == nil {
-		deps.ErrorLog = io.Discard
-	}
-	logger := slog.New(slog.NewTextHandler(deps.ErrorLog, nil))
+// NewModel validates dependencies and constructs the tea.Model for the TUI.
+func NewModel(deps Dependencies) (tea.Model, error) { //nolint:ireturn // tea.Model interface
 	if deps.Dashboard == nil {
-		logger.Error("dashboard is required for TUI startup")
-		return
+		return nil, ErrMissingDashboard
 	}
 	if deps.AircraftSource == nil || deps.FlightRouteSource == nil {
-		logger.Error("aircraft and route sources are required for TUI startup")
-		return
+		return nil, ErrMissingSources
 	}
 	if deps.NotificationService == nil {
 		deps.NotificationService = noti.NewBeeepNotifier(deps.AppName, io.Discard)
@@ -48,8 +51,8 @@ func RunWithDependencies(deps Dependencies) {
 		deps.NotificationService,
 		nil, // Flight routes are fetched asynchronously via tea.Cmd in Update.
 	)
-	lipgloss.SetDefaultRenderer(lipgloss.NewRenderer(os.Stdout))
-	appModel := &model{
+
+	return &model{
 		width:               0,
 		height:              0,
 		baseStyle:           lipgloss.NewStyle(),
@@ -72,7 +75,21 @@ func RunWithDependencies(deps Dependencies) {
 		notifyOnCountry:     true,
 		notifyOnOrigin:      true,
 		notifyOnDestination: true,
+	}, nil
+}
+
+func RunWithDependencies(deps Dependencies) {
+	if deps.ErrorLog == nil {
+		deps.ErrorLog = io.Discard
 	}
+	logger := slog.New(slog.NewTextHandler(deps.ErrorLog, nil))
+	appModel, err := NewModel(deps)
+	if err != nil {
+		logger.Error(err.Error())
+		return
+	}
+
+	lipgloss.SetDefaultRenderer(lipgloss.NewRenderer(os.Stdout))
 
 	p := tea.NewProgram(appModel, tea.WithAltScreen())
 	if _, progErr := p.Run(); progErr != nil {
