@@ -2,6 +2,7 @@
 package observation
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -203,6 +204,10 @@ func TestEvaluateBatchIdentifyingCallsignDoesNotCountAsNewFlight(t *testing.T) {
 	}
 }
 
+func rareThresholdSeed() int {
+	return int(math.Ceil(math.Pow(10, SurprisalConstant)))
+}
+
 func TestEvaluateBatchRareType(t *testing.T) {
 	t.Parallel()
 
@@ -210,7 +215,7 @@ func TestEvaluateBatchRareType(t *testing.T) {
 		makeByIcao: map[string]string{"B738": "Boeing 737-800"},
 	}
 	state := emptyState()
-	state.SightedTypes = 1099
+	state.SightedTypes = rareThresholdSeed()
 	record := baseRecord()
 	current := EvaluateBatch(&state, []AircraftRecord{record}, classifier, time.Now())
 	if current[0].Rarities&RareType == 0 {
@@ -321,15 +326,16 @@ func TestEvaluateFlightrouteSkipsUnavailableAndFlagsRare(t *testing.T) {
 		t.Fatalf("expected empty airports skipped, got %v / %v", state.SeenOrigin, state.SeenDestination)
 	}
 
-	// Seed enough total observations to cross SurprisalConstant (log10(1001/1) > 3.0).
-	state.SightedOrigins = 1000
-	state.SightedDestinations = 1000
+	// Seed enough total observations so the next first-time sighting exceeds SurprisalConstant.
+	seed := rareThresholdSeed()
+	state.SightedOrigins = seed
+	state.SightedDestinations = seed
 	route := *ref.GetDefaultFlightrouteRecord()
 	route.Origin.Airport = "London Heathrow Airport"
 	route.Destination.Airport = "John F Kennedy International Airport"
 
 	EvaluateFlightroute(&state, route, &sighting)
-	if state.SeenOrigin[route.Origin.Airport] != 1 || state.SightedOrigins != 1001 {
+	if state.SeenOrigin[route.Origin.Airport] != 1 || state.SightedOrigins != seed+1 {
 		t.Fatalf("expected origin recorded once, count=%d total=%d",
 			state.SeenOrigin[route.Origin.Airport], state.SightedOrigins)
 	}
