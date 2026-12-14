@@ -3,6 +3,8 @@ package data
 
 import "embed"
 
+//go:generate go run ../cmd/updatedata -out .
+
 // Files holds the embedded CSV reference datasets.
 //
 //go:embed *.csv

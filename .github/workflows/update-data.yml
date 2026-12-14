@@ -1,0 +1,57 @@
+name: Update Reference Data
+
+on:
+  schedule:
+    # Run on the 1st of every month at 06:00 UTC.
+    - cron: "0 6 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update-data:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Refresh embedded CSV reference datasets
+        id: refresh
+        run: |
+          output="$(go run ./cmd/updatedata)"
+          echo "$output"
+          {
+            echo "summary<<EOF"
+            echo "$output"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Validate datasets with test suite
+        run: go test -race -v ./...
+
+      - name: Create Pull Request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: chore/update-reference-data
+          delete-branch: true
+          commit-message: "chore(data): update embedded ICAO and airline reference datasets"
+          title: "chore(data): update reference datasets"
+          body: |
+            Automated refresh of the embedded CSV datasets in `data/` from:
+            - `Mictronics/aircraft-database` (`ICAOList.csv`, `Airlines.csv`)
+            - `rikgale/ICAOList` (`MilICAOOperatorLookUp.csv`, `ICAOHexRange.csv`, `RegPrefixList.csv`)
+
+            ### Row Counts
+            ```
+            ${{ steps.refresh.outputs.summary }}
+            ```
+
+            `go test -race ./...` passed against the updated embedded datasets.
+          add-paths: |
+            data/*.csv
